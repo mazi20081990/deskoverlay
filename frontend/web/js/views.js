@@ -15,6 +15,7 @@ import { renderFund } from "./views/fund.js";
 import { renderScheduler } from "./views/scheduler.js";
 import { renderNas } from "./views/nas.js";
 import { renderKnowledge } from "./views/knowledge.js";
+import { renderDeskOrganize } from "./views/deskorganize.js";
 
 export const VIEW_RENDERERS = {
   dashboard: renderDashboard,
@@ -27,5 +28,6 @@ export const VIEW_RENDERERS = {
   notes: renderNotes,
   nas: renderNas,
   knowledge: renderKnowledge,
+  deskorganize: renderDeskOrganize,
   settings: renderSettings,
 };

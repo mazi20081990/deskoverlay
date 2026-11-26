@@ -164,3 +164,6 @@ export const ICON_KANBAN = `<svg viewBox="0 0 24 24" fill="none" stroke="current
 // 用加号而不是「＋」文字：全站图标必须是 SVG（用户明确要求过不能用 emoji/文字符号）。
 // 13px 渲染，落在「13-19px → stroke 1.8」这一档，和 .widget__open 同一视觉重量。
 export const ICON_PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5.5v13"/><path d="M5.5 12h13"/></svg>`;
+
+// 桌面收纳：显示器 + 整理归纳的横线（与任务栏图标同构）
+export const ICON_DESKORGANIZE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/><path d="M7 8h4M7 12h8"/></svg>`;

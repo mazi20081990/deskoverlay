@@ -44,13 +44,37 @@ export const Heartbeat = {
   },
 };
 
-// 命令面：优先调用真实 Rust 命令，失败必须抛升（不静默降级）。
-// 关键：真实 Tauri 态若命令失败（命令未注册 / IPC 异常），必须让 await 方拿到 rejection，
-// 否则层层的 catch(() => {}) 或 "shown !== false" 会把 undefined 当成功，导致退出/锁屏等静默失效。
-// 浏览器 dev 态无 __TAURI__，才回退到 Bus 模拟（cmd:<command>）。
+// 命令面：三态路由
+//   1) Tauri 桌面态 → Rust 命令（失败必须抛升，不静默降级）
+//   2) 本地服务态（tools/dev-server.js 已启动）→ HTTP /api/invoke，命令由 Node 实现，
+//      与 Rust 同一命令面。这样浏览器里能真实操作 NAS / 知识库 / AI 流式问答。
+//   3) 裸静态态（node serve.js，无后端）→ Bus 模拟（cmd:<command>），只有 UI 壳。
+let LOCAL_SERVICE = null; // null=未知, true=可用, false=不可用
+async function hasLocalService() {
+  if (LOCAL_SERVICE !== null) return LOCAL_SERVICE;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 700);
+    const r = await fetch("/api/status", { signal: ctl.signal });
+    clearTimeout(t);
+    LOCAL_SERVICE = r.ok && (await r.json()).web === true;
+  } catch (_) { LOCAL_SERVICE = false; }
+  return LOCAL_SERVICE;
+}
+
 export async function invoke(command, args = {}) {
   if (TAURI && TAURI.core && typeof TAURI.core.invoke === "function") {
     return await TAURI.core.invoke(command, args);
+  }
+  if (await hasLocalService()) {
+    const r = await fetch("/api/invoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command, args }),
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || `命令 ${command} 失败`);
+    return j.result;
   }
   Bus.emit(`cmd:${command}`, args);
   return Promise.resolve();
@@ -66,7 +90,26 @@ export async function listen(event, fn) {
     });
     return () => un();
   }
+  if (await hasLocalService()) {
+    // 本地服务 SSE：后端 http_post_stream 把每个 chunk / done 推成前端同名事件。
+    const wrapped = (p) => { try { fn(p); } catch (err) { console.error(`[bus:${event}]`, err); } };
+    const handler = (e) => {
+      try { wrapped(JSON.parse(e.data)); } catch (_) {}
+    };
+    let es = sseBridge();
+    es.addEventListener(event, handler);
+    return () => es.removeEventListener(event, handler);
+  }
   return Bus.on(event, fn);
+}
+
+// 单一 SSE 连接复用：所有 listen() 共享，按 event 名分发。
+let _sse = null;
+function sseBridge() {
+  if (_sse) return _sse;
+  _sse = new EventSource("/api/events");
+  _sse.onerror = () => { /* 浏览器会自动重连 */ };
+  return _sse;
 }
 
 // 将 Rust 经 Tauri 事件系统推送的 provider-emit / im-notify 桥接进 Bus，
