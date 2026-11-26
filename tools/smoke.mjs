@@ -194,6 +194,32 @@ function eq(name, actual, expected) {
 
 let failed = false;
 try {
+  // ═══════════ 新增模块：飞牛 NAS / 知识库问答（放在最前，避免被原有歌词用例中断挡住）═══════════
+  await cdp.send("Page.navigate", { url: `${BASE}/index.html` });
+  await waitFor(`document.readyState === "complete"`, "新模块：首页加载");
+  check("任务栏含 NAS 入口", await evaluate(`!!document.getElementById("tb-nas")`));
+  check("任务栏含知识库入口", await evaluate(`!!document.getElementById("tb-knowledge")`));
+
+  await evaluate(`document.getElementById("tb-nas").click(); true`);
+  await waitFor(`!!document.querySelector("#module-overlay #nas-url")`, "NAS 配置表单渲染");
+  check("NAS 含文件列表容器", await evaluate(`!!document.querySelector("#nas-list")`));
+  await evaluate(`document.querySelector("#nas-go").click(); true`);
+  await sleep(300);
+  const nasRows = await evaluate(`document.querySelectorAll("#nas-list .nas-row").length`);
+  check("NAS 目录列表渲染 2 行", nasRows === 2, "实际 " + nasRows);
+
+  await evaluate(`(() => { const o=document.getElementById('module-overlay'); const c=o.querySelector('.mo-close')||o.querySelector('[data-close]'); if(c)c.click(); return true; })()`);
+  await sleep(150);
+  await evaluate(`document.getElementById("tb-knowledge").click(); true`);
+  await waitFor(`!!document.querySelector("#module-overlay #kb-q")`, "知识库输入框渲染");
+  check("知识库含索引状态", await evaluate(`!!document.querySelector("#kb-status")`));
+  await evaluate(`(() => { const t=document.querySelector('#kb-q'); t.value='CIGS 减碳'; const k=document.querySelector('#kb-key'); if(k)k.value='sk-test'; document.querySelector('#kb-send').click(); return true; })()`);
+  await sleep(500);
+  check("知识库触发 kb_search", await evaluate(`window.__smoke.callsOf("kb_search").length > 0`));
+  check("知识库渲染参考来源", await evaluate(`!!document.querySelector("#kb-chat .kb-srcs")`));
+  check("知识库答案区有正文", await evaluate(`(document.querySelector("#kb-chat .kb-body")?.textContent||"").length > 0`));
+  check("新增模块无 JS 异常", problems.length === 0 && netNoise.length === 0, [...problems, ...netNoise].join(" | "));
+
   // ═══════════ 主窗口：文件中心搜索 + 搜索结果右键菜单 ═══════════
   await cdp.send("Page.navigate", { url: `${BASE}/index.html` });
   await waitFor(`document.readyState === "complete"`, "index.html 加载完成");
@@ -926,6 +952,7 @@ try {
     problems.length === 0 && netNoise.length === 0,
     [...problems, ...netNoise.map((t) => "资源加载：" + t)].join(" | ")
   );
+
 } catch (err) {
   failed = true;
   console.error("\n执行中断：" + err.message);

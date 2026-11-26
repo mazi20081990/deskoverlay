@@ -73,7 +73,7 @@ const CARDS = [
 // 自动补回 1 格小卡，等于白删（补卡是为了让插件模块有位置，不是兜底所有模块）。
 // 注：system 不在这里 —— 它已从 MODULES 里彻底移除（浮层不要了），
 // 不是「有卡片但藏起来」，所以无需在此排除。
-const TASKBAR_ONLY = new Set(["fund", "settings"]);
+const TASKBAR_ONLY = new Set(["fund", "settings", "nas", "knowledge"]);
 
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const moduleTitle = (id) => MODULE_BY_ID.get(id)?.title || id;

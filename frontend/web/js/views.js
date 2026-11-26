@@ -13,6 +13,8 @@ import { renderSettings } from "./views/settings.js";
 import { renderQuickAccess } from "./views/quickaccess.js";
 import { renderFund } from "./views/fund.js";
 import { renderScheduler } from "./views/scheduler.js";
+import { renderNas } from "./views/nas.js";
+import { renderKnowledge } from "./views/knowledge.js";
 
 export const VIEW_RENDERERS = {
   dashboard: renderDashboard,
@@ -23,5 +25,7 @@ export const VIEW_RENDERERS = {
   scheduler: renderScheduler,
   music: renderMusic,
   notes: renderNotes,
+  nas: renderNas,
+  knowledge: renderKnowledge,
   settings: renderSettings,
 };

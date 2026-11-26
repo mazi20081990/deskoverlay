@@ -1,0 +1,308 @@
+// 知识库问答模块：本地检索 E:\知识库 的 md 文件 → 把相关片段交给 DeepSeek 生成带出处的答案。
+// 数据流：kb_search（本地、离线）拿到 Top-K 片段 → 拼 prompt → http_post_stream（DeepSeek）流式输出
+//         → 答案下方列出「参考来源」（本地文件路径，可点开读全文）。
+// 数据边界：默认只答本地知识库，库里没有就明确说没有（prompt 里约束）；是否联网由 API 端决定。
+import { invoke, listen } from "../bus.js";
+import { esc } from "../utils.js";
+import { toast } from "../toast.js";
+import { showDialog } from "./common.js";
+import { ICON_SEARCH, ICON_AI } from "../icons.js";
+
+const STYLE = `
+.kb-wrap{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0}
+.kb-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kb-bar .spacer{flex:1}
+.kb-status{font-size:12px;color:var(--muted,#8b929d)}
+.kb-status.ready{color:#5ec27a}.kb-status.building{color:#e3b341}
+.kb-cfg{display:grid;grid-template-columns:1fr;gap:8px;padding:12px;border-radius:12px;
+  border:1px solid var(--line,#3a3f4a);background:var(--card,#252a34)}
+.kb-cfg label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted,#9aa0aa)}
+.kb-cfg input{flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--line,#3a3f4a);
+  background:var(--input-bg,#1e222b);color:var(--text,#e8eaed);font-size:13px}
+.kb-chat{flex:1;min-height:140px;overflow:auto;display:flex;flex-direction:column;gap:12px;
+  padding:12px;border-radius:12px;border:1px solid var(--line,#3a3f4a)}
+.kb-msg{max-width:92%;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.kb-msg.q{align-self:flex-end;background:#2b5bd0;color:#fff}
+.kb-msg.a{align-self:flex-start;background:var(--card,#252a34);color:var(--text,#e8eaed)}
+.kb-msg.a .kb-srcs{margin-top:10px;padding-top:8px;border-top:1px solid var(--line,#3a3f4a);font-size:11px;color:var(--muted,#8b929d)}
+.kb-src{display:block;padding:3px 0;color:#7ab0ff;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-src:hover{text-decoration:underline}
+.kb-src::before{content:"▸ ";color:#5ec27a}
+.kb-composer{display:flex;gap:8px;align-items:flex-end}
+.kb-composer textarea{flex:1;min-height:44px;max-height:140px;resize:none;padding:10px;border-radius:10px;
+  border:1px solid var(--line,#3a3f4a);background:var(--input-bg,#1e222b);color:var(--text,#e8eaed);font-size:13px}
+.kb-empty{color:var(--muted,#8b929d);font-size:13px;text-align:center;padding:24px}
+.kb-thinking{color:var(--muted,#8b929d);font-style:italic}
+`;
+
+// 从 API Key 里推断 baseUrl（用户可能只填了 key）
+function normalizeUrl(u) {
+  u = (u || "").trim().replace(/\/+$/, "");
+  if (!u) return "https://api.deepseek.com";
+  return u;
+}
+
+export function renderKnowledge(view) {
+  view.header.style.display = "none";
+  const el = view.body;
+  if (!el.querySelector("style[data-kb]")) {
+    const s = document.createElement("style");
+    s.setAttribute("data-kb", "1");
+    s.textContent = STYLE;
+    el.appendChild(s);
+  }
+
+  // AI 配置复用 state.fund.ai（唯一真相），与基金管家 AI 共用一套 key。
+  let ai = { baseUrl: "https://api.deepseek.com", model: "deepseek-chat", apiKey: "", temperature: 0.3, maxTokens: 1500 };
+  let kbCfg = { vaultPath: "E:\\知识库", excludeDirs: [] };
+  let hits = [];
+  let busy = false;
+  let unlisten = null;
+  let streamId = null;
+
+  el.insertAdjacentHTML("beforeend", `
+    <div class="kb-wrap">
+      <div class="kb-bar">
+        <span class="kb-status" id="kb-status">索引状态：检查中…</span>
+        <span class="spacer"></span>
+        <button class="btn-ghost" id="kb-rebuild">重建索引</button>
+        <button class="btn-ghost" id="kb-cfg-toggle">配置</button>
+      </div>
+      <div class="kb-cfg" id="kb-cfg" style="display:none">
+        <label>知识库路径<input id="kb-path" spellcheck="false" /></label>
+        <label>API 地址<input id="kb-url" placeholder="https://api.deepseek.com" spellcheck="false" /></label>
+        <label>模型<input id="kb-model" placeholder="deepseek-chat" spellcheck="false" /></label>
+        <label>API Key<input id="kb-key" type="password" placeholder="sk-…（与基金管家 AI 共用）" autocomplete="off" /></label>
+        <div class="nas-bar" style="display:flex;gap:8px">
+          <button class="btn-primary" id="kb-save">保存配置</button>
+          <span class="kb-status">Key 只存本机，不上传</span>
+        </div>
+      </div>
+      <div class="kb-chat" id="kb-chat">
+        <div class="kb-empty">问一个知识库里的问题，例如「CIGS 薄膜光伏的减碳效益有哪些？」</div>
+      </div>
+      <div class="kb-composer">
+        <textarea id="kb-q" placeholder="输入问题，Ctrl+Enter 发送…"></textarea>
+        <button class="btn-primary" id="kb-send">${ICON_AI} 问</button>
+      </div>
+    </div>
+  `);
+
+  const $ = (id) => el.querySelector("#" + id);
+  const chat = $("kb-chat");
+
+  // 读知识库配置 + 索引状态
+  invoke("kb_load_config").then((c) => {
+    if (!c) return;
+    kbCfg = { ...kbCfg, ...c };
+    $("kb-path").value = kbCfg.vaultPath || "";
+  }).catch(() => {});
+
+  // 读 AI 配置（复用 fund.ai）
+  invoke("load_state").then((s) => {
+    const a = s && s.fund && s.fund.ai;
+    if (a) {
+      ai = { ...ai, ...a };
+      $("kb-url").value = ai.baseUrl || "";
+      $("kb-model").value = ai.model || "";
+      $("kb-key").value = ai.apiKey || "";
+    }
+  }).catch(() => {});
+
+  async function refreshStatus() {
+    const st = await invoke("kb_status").catch(() => null);
+    const s = $("kb-status");
+    if (!st) { s.textContent = "索引状态：不可用"; s.className = "kb-status"; return; }
+    if (st.building) {
+      s.textContent = `索引构建中… 已扫描 ${st.scanned} 个文件`;
+      s.className = "kb-status building";
+      setTimeout(refreshStatus, 1500);
+    } else {
+      s.textContent = `索引就绪：${st.count} 篇文档（${st.root}）`;
+      s.className = "kb-status ready";
+    }
+  }
+  refreshStatus();
+
+  $("kb-rebuild").addEventListener("click", async () => {
+    const ok = await invoke("kb_rebuild").catch(() => false);
+    toast(ok ? "已开始重建索引" : "索引正在构建中");
+    refreshStatus();
+  });
+
+  $("kb-cfg-toggle").addEventListener("click", () => {
+    const box = $("kb-cfg");
+    box.style.display = box.style.display === "none" ? "grid" : "none";
+  });
+
+  $("kb-save").addEventListener("click", async () => {
+    kbCfg.vaultPath = $("kb-path").value.trim();
+    ai.baseUrl = normalizeUrl($("kb-url").value);
+    ai.model = $("kb-model").value.trim() || "deepseek-chat";
+    ai.apiKey = $("kb-key").value.trim();
+    try {
+      await invoke("kb_save_config", { config: kbCfg });
+      // 写回 state.fund.ai（保持与基金管家同一份 key）
+      const s = await invoke("load_state").catch(() => ({})) || {};
+      s.fund = s.fund || {};
+      s.fund.ai = { ...(s.fund.ai || {}), ...ai };
+      await invoke("save_state", { state: s });
+      toast("配置已保存（Key 仅存本机）");
+      refreshStatus();
+    } catch (e) { toast("保存失败：" + (typeof e === "string" ? e : e.message)); }
+  });
+
+  const $q = $("kb-q");
+  $q.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); }
+  });
+  $("kb-send").addEventListener("click", ask);
+
+  function addMsg(role, text) {
+    if (chat.querySelector(".kb-empty")) chat.innerHTML = "";
+    const div = document.createElement("div");
+    div.className = "kb-msg " + (role === "q" ? "q" : "a");
+    if (role === "q") {
+      div.textContent = text;
+    } else {
+      // 出处由 appendSources() 在检索成功后插入，这里只建正文容器
+      div.innerHTML = `<span class="kb-body"></span>`;
+    }
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  }
+
+  // 出处区渲染（检索成功即调用；点击出处读全文）
+  function appendSources(msgEl, sourceHits) {
+    if (!sourceHits || !sourceHits.length || msgEl.querySelector(".kb-srcs")) return;
+    const box = document.createElement("div");
+    box.className = "kb-srcs";
+    box.innerHTML = `<div style="margin-bottom:4px">参考来源（本地知识库）：</div>` +
+      sourceHits.map((h, i) =>
+        `<span class="kb-src" data-i="${i}" title="${esc(h.path)}">${esc(h.title || h.path.split(/[\\/]/).pop())}</span>`).join("");
+    box.querySelectorAll(".kb-src").forEach((sp) => {
+      sp.addEventListener("click", async () => {
+        const h = sourceHits[Number(sp.dataset.i)];
+        try {
+          const full = await invoke("kb_read_file", { path: h.path });
+          await showDialog({ title: h.path.split(/[\\/]/).pop(), message: full.slice(0, 6000), okText: "关闭", showCancel: false });
+        } catch (e) { toast("读取失败：" + (typeof e === "string" ? e : e.message)); }
+      });
+    });
+    msgEl.appendChild(box);
+  }
+
+  async function ask() {
+    if (busy) { toast("正在回答中，请稍候"); return; }
+    const q = $q.value.trim();
+    if (!q) return;
+    // 用户在配置面板里填了 key 但没点保存也能直接问：ask 时兜底读输入框。
+    const keyInput = ($("kb-key").value || "").trim();
+    if (keyInput) ai.apiKey = keyInput;
+    const urlInput = ($("kb-url").value || "").trim();
+    if (urlInput) ai.baseUrl = urlInput;
+    const modelInput = ($("kb-model").value || "").trim();
+    if (modelInput) ai.model = modelInput;
+    if (!ai.apiKey) { toast("请点「配置」填入 DeepSeek API Key"); return; }
+    busy = true;
+    $("kb-send").disabled = true;
+    addMsg("q", q);
+    const answerEl = addMsg("a", "");
+    const bodyEl = answerEl.querySelector(".kb-body");
+    bodyEl.innerHTML = `<span class="kb-thinking">正在检索本地知识库…</span>`;
+
+    try {
+      // 1) 本地检索
+      hits = await invoke("kb_search", { query: q, limit: 6 }).catch(() => []);
+      if (!hits || !hits.length) {
+        bodyEl.textContent = "本地知识库里没有检索到相关内容。按你定的规矩，我不凭空编答案——请换个说法，或确认资料是否已进库。";
+        busy = false; $("kb-send").disabled = false;
+        return;
+      }
+      bodyEl.textContent = "已找到相关资料，正在组织答案…";
+      // 检索到就立刻展示出处（不等 AI 回答完，用户能马上确认依据）
+      appendSources(answerEl, hits);
+
+      // 2) 拼 prompt（严格基于本地片段）
+      const context = hits.map((h, i) =>
+        `【资料${i + 1}】${h.title}\n来源：${h.path}\n内容：${h.snippet}`).join("\n\n");
+      const messages = [
+        { role: "system", content: "你是知识库问答助手。只能根据用户提供的【资料】回答，不要编造资料里没有的内容。如果资料不足以回答，就明确说「本地知识库里没有足够信息」。回答用中文，条理清晰，并在关键结论后用 [资料N] 标注出处编号。" },
+        { role: "user", content: `问题：${q}\n\n${context}` },
+      ];
+
+      // 3) 流式调用 DeepSeek
+      streamId = "kb-" + Date.now();
+      let answer = "";
+      const parser = makeSseParser((chunk) => {
+        answer += chunk;
+        bodyEl.textContent = answer;
+        chat.scrollTop = chat.scrollHeight;
+      });
+      unlisten = await listen("fund-ai://stream", (p) => {
+        if (!p || p.id !== streamId) return;
+        if (p.chunk) parser.feed(p.chunk);
+        if (p.done) {
+          if (!answer.trim()) bodyEl.textContent = "模型未返回内容：" + (parser.error || "请检查 API Key 与模型设置");
+          cleanup();
+        }
+      });
+      await invoke("http_post_stream", {
+        streamId,
+        url: normalizeUrl(ai.baseUrl) + "/chat/completions",
+        body: JSON.stringify({ model: ai.model, stream: true, messages, temperature: ai.temperature ?? 0.3, max_tokens: ai.maxTokens ?? 1500 }),
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + ai.apiKey },
+        timeoutMs: 120000,
+      });
+      // 兜底：若 5s 内没收到 done，也解除 busy（防止事件丢失卡死）
+      setTimeout(() => { if (busy) cleanup(); }, 120000);
+    } catch (e) {
+      bodyEl.textContent = "问答失败：" + (typeof e === "string" ? e : e.message);
+      cleanup();
+    }
+
+    function cleanup() {
+      busy = false;
+      $("kb-send").disabled = false;
+      try { unlisten && unlisten(); } catch (_) {}
+      unlisten = null;
+      if (streamId) invoke("http_stream_cancel", { streamId }).catch(() => {});
+    }
+  }
+
+  view.onDestroy(() => {
+    try { unlisten && unlisten(); } catch (_) {}
+    if (streamId) invoke("http_stream_cancel", { streamId }).catch(() => {});
+  });
+}
+
+// 精简 SSE 解析：逐块喂入，回调纯文本增量。与 fund-ai.js 的 createStreamParser 同协议。
+function makeSseParser(onDelta) {
+  let carry = "";
+  let error = "";
+  const api = {
+    get error() { return error; },
+    feed(chunk) {
+      carry += chunk;
+      let idx;
+      while ((idx = carry.indexOf("\n")) >= 0) {
+        const line = carry.slice(0, idx).trim();
+        carry = carry.slice(idx + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") continue;
+        let j;
+        try { j = JSON.parse(data); } catch (_) { continue; }
+        if (j && j.error) { error = String(j.error.message || j.error.code || "接口报错"); continue; }
+        const ch = Array.isArray(j && j.choices) ? j.choices[0] : null;
+        if (!ch) continue;
+        const d = ch.delta || {};
+        let piece = d.content;
+        if (Array.isArray(piece)) piece = piece.map((p) => (typeof p === "string" ? p : (p && p.text) || "")).join("");
+        if (typeof piece === "string" && piece) onDelta(piece);
+      }
+    },
+  };
+  return api;
+}

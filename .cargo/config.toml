@@ -20,4 +20,8 @@ git-fetch-with-cli = true
 # 实测：同一个 target 内容放到 C:\tb 下构建直接成功（3 分 07 秒，2.2 GB）。
 # 注意：若改这里的路径，记得把旧目录删掉，否则会残留几十 GB。
 [build]
-target-dir = "C:\\tb\\deskoverlay"
+# 原项目用 C:\tb\deskoverlay 短路径规避 MSVC 的 D8050（长路径导致 cl.exe 崩溃）。
+# 本机改用 GNU/MinGW 工具链，不受 D8050 影响；且 Tauri 2.6.3 在自定义 target-dir 下
+# 找 WebView2Loader.dll 时会拼错路径（找 <target-dir>/build 而非 <target-dir>/debug/build），
+# 触发 "系统找不到指定的路径 os error 3"。改回默认 target 目录即可绕过。
+# target-dir = "C:\\tb\\deskoverlay"

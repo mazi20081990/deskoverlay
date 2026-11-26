@@ -60,6 +60,31 @@
     http_get: () => ({}),
     http_post: () => ({}),
     open_path: () => null,
+    pick_file: () => null,
+    pick_folder: () => null,
+    // ── 飞牛 NAS（WebDAV）──
+    nas_load_config: () => ({ url: "", user: "", password: "", remoteRoot: "", timeoutSec: 20 }),
+    nas_save_config: () => null,
+    nas_test_connection: () => "连接成功（HTTP 207）",
+    nas_list: () => [
+      { name: "文档", path: "文档", isDir: true, size: 0, modified: "" },
+      { name: "report.md", path: "report.md", isDir: false, size: 2048, modified: "" },
+    ],
+    nas_download: () => "ok",
+    nas_upload: () => "ok",
+    nas_mkdir: () => null,
+    nas_delete: () => null,
+    // ── 知识库问答 ──
+    kb_load_config: () => ({ vaultPath: "E:\\知识库", excludeDirs: [] }),
+    kb_save_config: () => null,
+    kb_status: () => ({ ready: true, building: false, count: 2340, scanned: 2340, root: "E:\\知识库" }),
+    kb_rebuild: () => true,
+    kb_search: () => [
+      { path: "E:\\知识库\\维基\\CIGS.md", title: "CIGS 薄膜光伏", snippet: "CIGS 薄膜光伏组件具有较低的碳足迹…", score: 12 },
+    ],
+    kb_read_file: () => "# CIGS 薄膜光伏\n\n详细内容…",
+    http_post_stream: () => null,
+    http_stream_cancel: () => null,
     // ── 桌面歌词窗口（P1 骨架）──
     // 关键：`lyric_set_locked` 必须记录调用，冒烟要断言「锁定态切换真的下发了穿透开关」，
     // 这是 P1 的核心可验证行为（穿透是否正确生效只能真机看，但「有没有调用」能自动验）。

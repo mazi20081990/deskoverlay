@@ -5,7 +5,7 @@
 // ⚠️ 注意：system（系统健康）**不在**这张表里 —— 它的浮层已整体移除，
 // CPU / 内存 / 磁盘改为底部任务栏常驻读数（见 workspace.js 的 bindTaskbarSystem）。
 // 因此不要把它加回来：一加回来，卡片补卡逻辑与指令条都会立刻多出这条入口。
-import { ICON_HOME, ICON_MUSIC, ICON_NOTES, ICON_GEAR, ICON_EXTERNAL, ICON_FUND, ICON_CLOCK, ICON_KANBAN, ICON_MUYU, ICON_IDEA } from "./icons.js";
+import { ICON_HOME, ICON_MUSIC, ICON_NOTES, ICON_GEAR, ICON_EXTERNAL, ICON_FUND, ICON_CLOCK, ICON_KANBAN, ICON_MUYU, ICON_IDEA, ICON_CLOUD, ICON_SEARCH } from "./icons.js";
 
 export const MODULES = [
   { id: "dashboard", title: "今日概览", icon: ICON_HOME },
@@ -24,6 +24,8 @@ export const MODULES = [
   { id: "fund", title: "基金管家", icon: ICON_FUND },
   { id: "music", title: "在线音乐", icon: ICON_MUSIC },
   { id: "notes", title: "笔记列表", icon: ICON_NOTES },
+  { id: "nas", title: "飞牛 NAS", icon: ICON_CLOUD },
+  { id: "knowledge", title: "知识库问答", icon: ICON_SEARCH },
   { id: "settings", title: "系统设置", icon: ICON_GEAR },
 ];
 

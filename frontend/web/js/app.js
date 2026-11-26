@@ -287,6 +287,8 @@ document.getElementById("help-close").addEventListener("click", () => {
 
 // 底部任务栏：设置 / 编辑模式 / 退出
 document.getElementById("tb-settings")?.addEventListener("click", () => openModule("settings"));
+document.getElementById("tb-nas")?.addEventListener("click", () => openModule("nas"));
+document.getElementById("tb-knowledge")?.addEventListener("click", () => openModule("knowledge"));
 document.getElementById("tb-edit")?.addEventListener("click", () => toggleEditMode());
 // 卡片库：编辑态横幅里的「卡片库」按钮开关面板；面板内点卡片加回网格（委托 workspace 处理）
 document.getElementById("tb-card-library")?.addEventListener("click", (e) => {
