@@ -40,6 +40,11 @@ ems.json
 .env
 .env.*
 !.env.example
+
+# ⛔ 数据目录与数据位置指针（真实数据 / nas.json 里的 WebDAV 密码，绝不能提交）
+/data-local/
+/data-location.json
+**/nas.json
 # Agent 内部工程笔记（真实主机/账号/pageId/实测数字，绝不能提交）
 # README.md 是对外的脱敏版本，那个要入库。
 # ⛔ 同一份敏感内容的任何副本 / 备份 / 存档 / 临时文件，一并忽略。

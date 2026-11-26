@@ -49,6 +49,17 @@ Windows 桌面工作台（Tauri v2 + WebView2）。应用嵌入 Explorer 桌面 
 
 ## 快速开始
 
+### 新电脑下载即用（网页版，推荐先跑这个）
+
+环境只要 **Node.js 18+**（零依赖，不需要 Rust、不需要 npm install）：
+
+1. 下载本仓库 zip 并解压到任意目录
+2. 双击 **`启动工作台.bat`** → 自动打开 `http://localhost:1420`
+3. （可选）双击 **`设置数据目录.bat`** 把数据存到自定义位置（如 `C:\DeskOverlayData`），默认存在项目内的 `data-local\`
+4. （可选）双击 **`一键编译.bat`** 编译桌面版（需要 Rust + MinGW，见下方完整环境要求）
+
+### 完整开发环境
+
 环境要求：Rust（含 `cargo` + `tauri-cli`）、Node.js（仅前端开发态静态服务器与校验脚本用）。
 
 ```bash
@@ -102,7 +113,22 @@ cp ems.config.example.json "$APPDATA/com.deskoverlay.desktop/ems.json"
 
 ### 数据存放
 
-全部落在 `%APPDATA%/com.deskoverlay.desktop/`，**不上传任何服务器**（在线音乐、云盘等功能按你填写的凭据直连对应服务）。
+**数据保存位置对用户透明、可自定义**（`v0.3.1` 起）：
+
+| 运行形态 | 默认位置 |
+| --- | --- |
+| 网页版（`启动工作台.bat`） | 项目内 `data-local\`，可改（见下） |
+| 桌面版（Tauri exe） | `%APPDATA%/com.deskoverlay.desktop/`（打包阶段将统一接入同样的位置配置） |
+
+网页版数据目录按以下优先级解析：
+
+1. 环境变量 `DESKOVERLAY_DATA_DIR`
+2. 项目根目录 `data-location.json`（内容 `{"dataDir": "C:\\DeskOverlayData"}`，`设置数据目录.bat` 一键生成）
+3. 默认：项目内 `data-local\`
+
+改位置会自动迁移 `data-local` 里的已有数据；`data-location.json` 是本机各自的配置，不入库。
+
+**桌面版数据**全部落在 `%APPDATA%/com.deskoverlay.desktop/`，**不上传任何服务器**（在线音乐、云盘等功能按你填写的凭据直连对应服务）。
 
 「系统设置 → 备份与恢复」可把设置 / 待办 / 笔记 / 灵感 / 定时任务定义打包为 zip 导出与导入；索引快照、壁纸缓存、云盘授权等可重建或会过期的内容不在备份范围内。
 
