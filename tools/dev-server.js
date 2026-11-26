@@ -37,6 +37,9 @@ const impl = {
   load_state: () => cfg.loadState(),
   save_state: (a) => cfg.saveState(a.state),
 
+  // 数据目录信息（对用户透明：当前数据存哪、由哪个来源决定）
+  data_location: () => cfg.dataLocationInfo(),
+
   // NAS
   nas_load_config: () => cfg.loadNas(),
   nas_save_config: (a) => cfg.saveNas(a.config),
