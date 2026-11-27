@@ -56,3 +56,6 @@ ems.json
 /AGENTS*.orig
 /AGENTS*.old
 *.tmp.md
+
+# 打包产物（exe/dll 本地交付，不入库）
+/release/
