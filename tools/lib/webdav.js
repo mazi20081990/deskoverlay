@@ -55,7 +55,8 @@ function parsePropfind(xml) {
     try { href = decodeURIComponent(href); } catch (_) {}
     if (!href) continue;
     const name = href.split("/").filter(Boolean).pop() || "/";
-    const isDir = /<[^>]*:collection\s*\/>/i.test(r) || /<collection\s*\/>/i.test(r);
+    // 飞牛返回 <D:collection xmlns:D="DAV:"/>（带属性），不能假设紧跟 />
+    const isDir = /<[^>]*:collection[\s/>]/i.test(r) || /<collection[\s/>]/i.test(r);
     const size = Number(xmlText(r, "getcontentlength") || 0) || 0;
     const mtime = xmlText(r, "getlastmodified") || "";
     out.push({ name, path: href, isDir, size, mtime });
