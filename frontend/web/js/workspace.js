@@ -33,47 +33,97 @@ import {
 //   2) 其余模块做成 1 格小卡（icon + 名称），点开同样是全屏浮层，一个模块都不丢。
 // span 语义同设计稿：span-1 / span-2 / span-4，row-2 = 纵向占两行。
 const CARDS = [
-  { id: "tasks",    module: "dashboard",   title: "待办事项", kind: "tasks",    span: 4, row: 2 },
-  { id: "notes",    module: "notes",       title: "最近笔记", kind: "notes",    span: 2, row: 1 },
-  { id: "music",    module: "music",       title: "音乐播放", kind: "music",    span: 2, row: 1 },
-  { id: "sched",    module: "scheduler",   title: "定时任务", kind: "sched",    span: 2, row: 1 },
+  // space: "work" | "life" —— 双桌面改造（2026-11-27）：每张卡归属一张桌面，
+  // 切换桌面时整块网格原地重建（不弹浮层），各桌面的布局分开存（state.settings.spaceCfg）。
+  { id: "tasks",    module: "dashboard",   title: "待办事项", kind: "tasks",    span: 4, row: 2, space: "work" },
+  { id: "notes",    module: "notes",       title: "最近笔记", kind: "notes",    span: 2, row: 1, space: "work" },
+  { id: "sched",    module: "scheduler",   title: "定时任务", kind: "sched",    span: 2, row: 1, space: "work" },
   // 快捷访问：缩到 span-2（2 列 × 2 行 = 4 个快捷方式）。
   // 原 span-4（4×2=8 个）。腾出 2 格给「每日诗词」卡，保持一屏 24 格不溢出。
-  { id: "quick",    module: "quickaccess", title: "快捷访问", kind: "quick",    span: 2, row: 1 },
+  { id: "quick",    module: "quickaccess", title: "快捷访问", kind: "quick",    span: 2, row: 1, space: "work" },
   // 电子木鱼：1 格宽。点击整张卡就敲一下（次数 +1），没有浮层。
   // 原位置是「AI 资讯」卡（已随整个模块移除）。
-  { id: "muyu",     module: "muyu",        title: "电子木鱼", kind: "muyu",     span: 1, row: 1 },
+  { id: "muyu",     module: "muyu",        title: "电子木鱼", kind: "muyu",     span: 1, row: 1, space: "life" },
   // 禅道：1 格宽，内部 2×2 四个数字。
   // ⛔ 必须 span-1：网格是 6 列 × 4 行 = 24 格，原 worklog 占 1 格；
   //    改成 span-2 会多占 1 格 → 总 25 格 → 溢出第 5 行，把「一屏装下」破坏掉。
   // icon 用 ICON_KANBAN 而不是模块默认的 ICON_REQ：
   //   ① ICON_REQ（文档+折角）和卡内「未验证需求」格子撞图，标题栏和格子一样很怪；
   //   ② 「文档」读不出禅道是项目管理工具，层叠卡片+勾更像「一堆活儿」。
-  { id: "ems",      module: "ems-stats",   title: "禅道", kind: "ems",    span: 1, row: 1, icon: ICON_KANBAN },
+  { id: "ems",      module: "ems-stats",   title: "禅道", kind: "ems",    span: 1, row: 1, space: "work", icon: ICON_KANBAN },
 // 灵感碎片：不再只是「图标 + 名称」的入口，改成「一颗灵感一颗星」的星图卡
 // icon 用 ICON_AI 的四角星芒，而不是灯泡（星星形状更适合「一颗灵感一颗星」）
 // ⚠ span-2 是布局需要：最后一行必须是 6 格（木鱼1 + 禅道1 + 灵感2 + 签到2）。
 //   原「AI 资讯」占 2 格，它删除后木鱼只占 1 格 → 只剩 5 格 → 右侧留一个空洞。
 //   星图卡本来就是「越宽星星铺得越开越好看」，补在这里最自然。
-  { id: "ideabox",  module: "ideabox",     title: "灵感碎片", kind: "ideas",    span: 2, row: 1, icon: ICON_AI },
+  { id: "ideabox",  module: "ideabox",     title: "灵感碎片", kind: "ideas",    span: 2, row: 1, space: "life", icon: ICON_AI },
+  // 音乐播放卡：生活桌（原工作桌卡迁入）。kind "music" 有专属渲染（封面/歌词/播放控制）。
+  { id: "music",    module: "music",       title: "音乐播放", kind: "music",    span: 2, row: 1, space: "life" },
   // 签到积分：WorkBuddy / Trae 两个账号的可用积分余额（数据来自签到脚本写的结果文件）。
   // ⚠ 原「AI 资讯」模块已移除，签到卡不再有浮层可进 —— module 用独立的 "credits"
   //    （不在 MODULES 里），点击只触发一次实时刷新，不打开任何面板。
-  { id: "credits",  module: "credits",     title: "签到积分", kind: "credits",  span: 2, row: 1, icon: ICON_CREDIT },
+  { id: "credits",  module: "credits",     title: "签到积分", kind: "credits",  span: 2, row: 1, space: "work", icon: ICON_CREDIT },
   // 每日诗词：首页 span-2 卡显示每日一句，右上角 data-open 进浮层看全文。
   // 数据源 jinrishici（今日诗词）免费接口，每次刷新重新请求（YG 指定不缓存）。
   // 快捷访问从 span-4 缩到 span-2（8 快捷→2×2 四个）腾出这 2 格，保持一屏 24 格。
-  { id: "poem",     module: "poem",        title: "每日诗词", kind: "poem",     span: 2, row: 1, icon: ICON_LYRICS },
+  { id: "poem",     module: "poem",        title: "每日诗词", kind: "poem",     span: 2, row: 1, space: "life", icon: ICON_LYRICS },
+  // ---- 双桌面新增卡（2026-11-27）：原任务栏专属入口升级成桌面卡 ----
+  // 工作桌放 NAS 文件 / 知识库问答 / 桌面收纳，生活桌放基金管家。
+  // 点击仍开浮层 —— 那是「单模块详情页」，与「桌面切换原地换画面」不冲突。
+  // 双桌面后每桌 24 格有余量，任务栏按钮保留（两处都能进）。
+  // ⚠ 工作桌合计 8+2+2+2+1+2+2+2+2 = 23 格 ≤ 24；生活桌 2+2+1+2+2 = 9 格（后续模块逐步补）。
+  { id: "nas",          module: "nas",          title: "NAS 文件",   kind: "mini", span: 2, row: 1, space: "work" },
+  { id: "knowledge",    module: "knowledge",    title: "知识库问答", kind: "mini", span: 2, row: 1, space: "work" },
+  { id: "deskorganize", module: "deskorganize", title: "桌面收纳",   kind: "mini", span: 2, row: 1, space: "work" },
+  { id: "fund",         module: "fund",         title: "基金管家",   kind: "mini", span: 2, row: 1, space: "life" },
 ];
 
 // 不占卡片的模块：底部任务栏已经有入口，网格里再放一张就是重复。
-//   fund     → 任务栏中部常驻上证指数（点击打开浮层）
-//   settings → 任务栏左侧「设置」按钮
+// 双桌面改造后 nas/knowledge/deskorganize/fund 都有了桌面卡（见上方 CARDS），
+// 只剩 settings 仍纯任务栏（设置不需要桌面卡）。
 // ⛔ 这份清单必须与 cardList() 的补卡逻辑配套：否则它们会被当成「未覆盖模块」
 // 自动补回 1 格小卡，等于白删（补卡是为了让插件模块有位置，不是兜底所有模块）。
 // 注：system 不在这里 —— 它已从 MODULES 里彻底移除（浮层不要了），
 // 不是「有卡片但藏起来」，所以无需在此排除。
-const TASKBAR_ONLY = new Set(["fund", "settings", "nas", "knowledge", "deskorganize"]);
+const TASKBAR_ONLY = new Set(["settings"]);
+
+// -------------------- 双桌面（工作 / 生活） --------------------
+// 交互原则（用户 2026-11-27 指定）：切换必须**原地换画面** —— 点一下，整块网格
+// 换成另一张桌面的卡片，绝不弹浮层/弹窗。浮层只承载单模块的详情页。
+// 布局状态按桌面分桶存：state.settings.spaceCfg[space] = { hidden, order, size }。
+// 首次运行把旧的全局布局（cardHidden/cardOrder/cardSize）迁移给 work 桌面。
+function curSpace() {
+  return state.settings?.space === "life" ? "life" : "work";
+}
+
+function migrateSpaceLayout() {
+  if (!state.settings) state.settings = {};
+  if (state.settings.spaceCfg) return; // 已迁移/已初始化
+  const oldHidden = Array.isArray(state.settings.cardHidden) ? state.settings.cardHidden : [];
+  const oldOrder = Array.isArray(state.settings.cardOrder) ? state.settings.cardOrder : [];
+  const oldSize = (state.settings.cardSize && typeof state.settings.cardSize === "object")
+    ? state.settings.cardSize : {};
+  const oldPos = (state.settings.cardPos && typeof state.settings.cardPos === "object")
+    ? state.settings.cardPos : {};
+  state.settings.spaceCfg = {
+    work: { hidden: oldHidden, order: oldOrder, size: oldSize, pos: oldPos },
+    life: { hidden: [], order: [], size: {}, pos: {} },
+  };
+  // 旧字段保留不删（state.js 的规范化还能兜底），但迁移标记防重复
+  state.settings.spaceMigrated = true;
+}
+
+// 当前桌面的布局配置（懒初始化，保证形状完整）
+function spaceCfg() {
+  if (!state.settings) state.settings = {};
+  if (!state.settings.spaceCfg) migrateSpaceLayout();
+  const cfg = state.settings.spaceCfg[curSpace()];
+  if (!Array.isArray(cfg.hidden)) cfg.hidden = [];
+  if (!Array.isArray(cfg.order)) cfg.order = [];
+  if (!cfg.size || typeof cfg.size !== "object") cfg.size = {};
+  if (!cfg.pos || typeof cfg.pos !== "object") cfg.pos = {};
+  return cfg;
+}
 
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const moduleTitle = (id) => MODULE_BY_ID.get(id)?.title || id;
@@ -111,11 +161,11 @@ function cardDefaults() {
 }
 
 function spanOf(id, fallback) {
-  const v = state.settings?.cardSize?.[id]?.span;
+  const v = spaceCfg().size[id]?.span;
   return clampSize(v, fallback || 1, SPAN_MAX);
 }
 function rowOf(id, fallback) {
-  const v = state.settings?.cardSize?.[id]?.row;
+  const v = spaceCfg().size[id]?.row;
   return clampSize(v, fallback || 1, ROW_MAX);
 }
 function clampSize(v, fallback, max) {
@@ -151,10 +201,10 @@ function applyCardSize(card, span, row) {
 // 启动时按持久化值铺一遍
 function applyCardSizes(grid) {
   const defs = cardDefaults();
-  // ⛔ 必须优先读用户存的尺寸 state.settings.cardSize（缩放时 persistCardSize 写的），
+  // ⛔ 必须优先读用户存的尺寸 spaceCfg().size（缩放时 persistCardSize 写的，按桌面分桶），
   //    否则启动时只用 cardDefaults() → 改大小存了也白存、重启必回默认（踩过）。
-  //    cardSize 里没有的卡（新增/从未缩放）才回落到默认。
-  const saved = (state.settings && typeof state.settings.cardSize === "object") ? state.settings.cardSize : {};
+  //    size 里没有的卡（新增/从未缩放）才回落到默认。
+  const saved = spaceCfg().size;
   grid.querySelectorAll(".widget").forEach((card) => {
     const id = card.dataset.card;
     const s = saved[id];
@@ -178,7 +228,7 @@ function applyGridPositions(grid) {
   //    顺序重新装箱，用户拖出来的布局全丢（踩过：换位重启复原）。
   //    只有当「当前网格里每一张卡」都存过坐标时才走还原（新增/隐藏卡会让集合对不上，
   //    那种情况回落到装箱，保证不出现坐标重叠/空洞）。cardPos 由 persistCardOrder 每次拖动落盘。
-  const savedPos = state.settings?.cardPos;
+  const savedPos = spaceCfg().pos;
   if (savedPos && typeof savedPos === "object") {
     const allSaved = cards.every((c) => {
       const p = savedPos[c.dataset.card];
@@ -226,26 +276,27 @@ function applyGridPositions(grid) {
 }
 
 function persistCardSize(id, span, row) {
-  if (!state.settings) state.settings = {};
-  if (!state.settings.cardSize || typeof state.settings.cardSize !== "object") {
-    state.settings.cardSize = {};
-  }
-  state.settings.cardSize[id] = { span, row };
+  spaceCfg().size[id] = { span, row };
   saveStateNow(); // ⛔ 布局改动立即落盘：防抖 300ms 内关应用会丢
 }
 
-// 动态卡片清单：设计稿里的核心卡按固定 span 铺，其余模块自动补 1 格小卡。
-// ⛔ 会过滤掉 state.settings.cardHidden 里的卡（编辑态被移除的）—— 它们不从网格渲染，
-//    但仍可从编辑态「卡片库」加回（见 openCardLibrary / addCard）。
+// 动态卡片清单（按当前桌面）：本桌面的设计卡先铺，其余模块自动补 1 格小卡。
+// ⛔ 会过滤掉 spaceCfg().hidden 里的卡（编辑态被移除的）—— 它们不从网格渲染，
+//    但仍可从编辑态「卡片库」加回（见 refreshCardLibrary / addCard）。
+// ⛔ 补卡时排除「设计在另一张桌面」的模块 —— 否则切到生活桌会把工作桌的卡补回来。
 function cardList() {
-  const hidden = new Set(state.settings?.cardHidden || []);
+  const hidden = new Set(spaceCfg().hidden);
+  const s = curSpace();
   const designed = CARDS.filter(
-    (c) => (MODULE_BY_ID.has(c.module) || CARDLESS_MODULES.has(c.module)) && !hidden.has(c.id),
+    (c) => (c.space || "work") === s
+      && (MODULE_BY_ID.has(c.module) || CARDLESS_MODULES.has(c.module))
+      && !hidden.has(c.id),
   );
   const covered = new Set(designed.map((c) => c.module));
+  const otherSpace = new Set(CARDS.filter((c) => (c.space || "work") !== s).map((c) => c.module));
   const extra = MODULES
-    .filter((m) => !covered.has(m.id) && !TASKBAR_ONLY.has(m.id) && !hidden.has(m.id))
-    .map((m) => ({ id: m.id, module: m.id, title: m.title, kind: "mini", span: 1, row: 1 }));
+    .filter((m) => !covered.has(m.id) && !TASKBAR_ONLY.has(m.id) && !otherSpace.has(m.id) && !hidden.has(m.id))
+    .map((m) => ({ id: m.id, module: m.id, title: m.title, kind: "mini", span: 1, row: 1, space: s }));
   return designed.concat(extra);
 }
 
@@ -2323,20 +2374,22 @@ function bindTaskbarFund() {
 //   添加：编辑态横幅「卡片库」→ 弹面板列出未摆上的卡 → addCard() 加回网格第一个空位。
 // 移除的卡随时可从卡片库加回，所以「移除」无损；全部移除后网格留白（不做空态引导，YG 指定）。
 
-// 所有可能的卡片（不管摆没摆上）：CARDS 设计卡 + 未被覆盖的 MODULES 补卡。
+// 所有可能的卡片（按当前桌面，不管摆没摆上）：本桌面的设计卡 + 未被覆盖的补卡。
 // 卡片库面板用它列出可添加项；hidden 的标「已移除」，未 hidden 但因补卡逻辑不在网格的也能加。
 function allPossibleCards() {
-  const hidden = new Set(state.settings?.cardHidden || []);
+  const hidden = new Set(spaceCfg().hidden);
+  const s = curSpace();
   const list = [];
   const seen = new Set();
   for (const c of CARDS) {
-    if (seen.has(c.id)) continue;
+    if ((c.space || "work") !== s || seen.has(c.id)) continue;
     seen.add(c.id);
     list.push({ id: c.id, module: c.module, title: c.title, icon: c.icon, hidden: hidden.has(c.id) });
   }
-  const covered = new Set(CARDS.map((c) => c.module));
+  const covered = new Set(CARDS.filter((c) => (c.space || "work") === s).map((c) => c.module));
+  const otherSpace = new Set(CARDS.filter((c) => (c.space || "work") !== s).map((c) => c.module));
   for (const m of MODULES) {
-    if (seen.has(m.id) || covered.has(m.id) || TASKBAR_ONLY.has(m.id)) continue;
+    if (seen.has(m.id) || covered.has(m.id) || TASKBAR_ONLY.has(m.id) || otherSpace.has(m.id)) continue;
     seen.add(m.id);
     list.push({ id: m.id, module: m.id, title: m.title, icon: m.icon, hidden: hidden.has(m.id) });
   }
@@ -2348,7 +2401,9 @@ function allPossibleCards() {
 function rebuildGrid() {
   const grid = gridEl();
   if (!grid) return;
-  grid.innerHTML = "";
+  // ⛔ 只移除卡片、保留 .widget-grid__guides（编辑态参考线）—— 原来 innerHTML="" 会把
+  //    参考线一起抹掉，之后进编辑态就没有参考线了。双桌面切换高频重建，必须修。
+  grid.querySelectorAll(".widget").forEach((el) => el.remove());
   grid.insertAdjacentHTML("beforeend", cardList().map(cardShell).join(""));
   applyCardSizes(grid);
   applyCardOrder(grid);
@@ -2357,26 +2412,23 @@ function rebuildGrid() {
   renderBadges();
 }
 
-// 移除一张卡：记进 cardHidden → 落盘 → 重建网格（那张卡消失，其余补位）。
+// 移除一张卡：记进当前桌面的 hidden → 落盘 → 重建网格（那张卡消失，其余补位）。
 function removeCard(id) {
   if (!id) return;
-  if (!state.settings) state.settings = {};
-  if (!Array.isArray(state.settings.cardHidden)) state.settings.cardHidden = [];
-  if (!state.settings.cardHidden.includes(id)) state.settings.cardHidden.push(id);
+  const cfg = spaceCfg();
+  if (!cfg.hidden.includes(id)) cfg.hidden.push(id);
   saveStateNow(); // ⛔ 布局改动立即落盘：防抖 300ms 内关应用会丢
   rebuildGrid();
   refreshCardLibrary();
   toastQuiet(`已移除「${moduleTitle(id)}」，可在卡片库加回`);
 }
 
-// 加回一张卡：从 cardHidden 移除 → 落盘 → 重建网格 → 卡片库刷新。
+// 加回一张卡：从当前桌面的 hidden 移除 → 落盘 → 重建网格 → 卡片库刷新。
 export function addCard(id) {
   if (!id) return;
-  const hidden = state.settings?.cardHidden;
-  if (Array.isArray(hidden)) {
-    const i = hidden.indexOf(id);
-    if (i >= 0) hidden.splice(i, 1);
-  }
+  const cfg = spaceCfg();
+  const i = cfg.hidden.indexOf(id);
+  if (i >= 0) cfg.hidden.splice(i, 1);
   saveStateNow(); // ⛔ 布局改动立即落盘：防抖 300ms 内关应用会丢
   rebuildGrid();
   refreshCardLibrary();
@@ -2607,12 +2659,12 @@ function initCardDrag(grid) {
 }
 
 function persistCardOrder(grid) {
-  if (!state.settings) state.settings = {};
+  const cfg = spaceCfg();
   const cards = Array.from(grid.querySelectorAll(".widget"));
-  state.settings.cardOrder = cards.map((c) => c.dataset.card);
+  cfg.order = cards.map((c) => c.dataset.card);
   // ⛔ 拖动换位改的是卡的**绝对坐标**（gridColumn/gridRow），不是 DOM 顺序。
-  //    只存 cardOrder、不存坐标 → 重启 applyGridPositions 按 DOM 重新装箱 → 位置复原（踩过）。
-  //    这里把每张卡的锚点 col/row 一并存进 cardPos，重启 applyGridPositions 优先按它钉位置。
+  //    只存 order、不存坐标 → 重启 applyGridPositions 按 DOM 重新装箱 → 位置复原（踩过）。
+  //    这里把每张卡的锚点 col/row 一并存进 pos，重启 applyGridPositions 优先按它钉位置。
   const pos = {};
   for (const c of cards) {
     pos[c.dataset.card] = {
@@ -2620,7 +2672,7 @@ function persistCardOrder(grid) {
       row: parseInt(c.style.gridRow, 10) || 1,
     };
   }
-  state.settings.cardPos = pos;
+  cfg.pos = pos;
   saveStateNow(); // ⛔ 布局改动立即落盘：防抖 300ms 内关应用会丢
 }
 
@@ -2751,7 +2803,7 @@ function repaintCard(id) {
 
 // 按已保存顺序重排（启动时调用；不在记录里的卡片保持默认位置排在末尾）
 function applyCardOrder(grid) {
-  const order = state.settings?.cardOrder;
+  const order = spaceCfg().order;
   if (!Array.isArray(order) || !order.length) return;
   const cards = Array.from(grid.querySelectorAll(".widget"));
   const byId = new Map(cards.map((c) => [c.dataset.card, c]));
@@ -2766,9 +2818,56 @@ function applyCardOrder(grid) {
 // -------------------- 初始化 --------------------
 let started = false;
 
+// ---- 桌面切换：原地换画面（用户指定交互：点击切换整块视图，不弹窗） ----
+function syncSpaceSwitchUI() {
+  const s = curSpace();
+  document.querySelectorAll("#space-switch .space-btn").forEach((b) => {
+    const on = b.dataset.space === s;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+}
+
+// 切桌面：落盘 → 退编辑态 → 同步切换器高亮 → 原地重建网格 → 轻微淡入反馈。
+// ⛔ 不弹任何浮层 —— 这是「桌面切换」，不是「打开模块」。
+export function setSpace(sp, opts = {}) {
+  if (sp !== "work" && sp !== "life") return;
+  if (sp === curSpace() && !opts.force) return;
+  if (!state.settings) state.settings = {};
+  state.settings.space = sp;
+  saveStateNow();
+  // 两张桌面的布局完全独立，跨桌面编辑没有意义 —— 切换前先退出编辑态
+  if (editMode) toggleEditMode();
+  syncSpaceSwitchUI();
+  rebuildGrid();
+  const grid = gridEl();
+  if (grid && !opts.silent) {
+    grid.classList.remove("space-fade");
+    void grid.offsetWidth; // 强制重排以重启动画
+    grid.classList.add("space-fade");
+    toastQuiet(sp === "work" ? "已切到工作桌面" : "已切到生活桌面");
+  }
+}
+
+function bindSpaceSwitch() {
+  const sw = document.getElementById("space-switch");
+  if (!sw || sw.dataset.spaceBound) return;
+  sw.dataset.spaceBound = "1";
+  sw.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-space]");
+    if (btn) setSpace(btn.dataset.space);
+  });
+}
+
 export function initWorkspace() {
   if (started) return;
   started = true;
+
+  // 双桌面：先迁移旧全局布局到 work 桌面、恢复上次停留的桌面、绑定切换器，
+  // 再铺网格（cardList 按当前桌面取卡）。
+  migrateSpaceLayout();
+  bindSpaceSwitch();
+  syncSpaceSwitchUI();
 
   const grid = gridEl();
   if (grid) {

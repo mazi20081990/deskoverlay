@@ -27,6 +27,13 @@
         <div class="mc-reminders" id="mc-reminders"></div>
       </div>
 
+      <!-- 桌面切换器：工作 / 生活 两张桌面，点击原地整块换画面（不弹浮层）。
+           当前桌面与各桌面的卡片布局分开存（见 workspace.js 的 spaceCfg）。 -->
+      <div class="space-switch" id="space-switch" role="tablist" aria-label="桌面切换">
+        <button class="space-btn" data-space="work" role="tab" aria-selected="true"><span class="sp-ico">▣</span>工作</button>
+        <button class="space-btn" data-space="life" role="tab" aria-selected="false"><span class="sp-ico">◈</span>生活</button>
+      </div>
+
       <!-- 一屏卡片网格：所有模块平铺于此，点卡片打开全屏浮层 -->
       <div id="widget-grid" class="widget-grid" role="list" aria-label="工作台卡片">
         <!-- 编辑态参考线：6 个 i 用和卡片完全相同的 grid 模板排布，

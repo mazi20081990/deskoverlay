@@ -294,6 +294,12 @@ export async function loadState() {
   // ⛔ 只存字符串、去重；非法项丢弃。这些卡不从网格渲染，但可从编辑态「卡片库」加回。
   if (!Array.isArray(state.settings.cardHidden)) state.settings.cardHidden = [];
   state.settings.cardHidden = [...new Set(state.settings.cardHidden.filter((id) => typeof id === "string" && id))];
+  // 双桌面（工作/生活）：当前桌面 + 各桌面布局分桶（spaceCfg）。
+  // spaceCfg 的内部形状由 workspace.js 的 spaceCfg() 懒校验补齐；这里只兜底两个字段本身。
+  if (state.settings.space !== "work" && state.settings.space !== "life") state.settings.space = "work";
+  if (!state.settings.spaceCfg || typeof state.settings.spaceCfg !== "object" || Array.isArray(state.settings.spaceCfg)) {
+    state.settings.spaceCfg = null; // 置空 → workspace.js 的 migrateSpaceLayout 首次生成（并把旧全局布局迁给 work）
+  }
   // 隐私锁定：结构校验
   if (!state.lock || typeof state.lock !== "object" || Array.isArray(state.lock)) state.lock = {};
   if (typeof state.lock.enabled !== "boolean") state.lock.enabled = false;
