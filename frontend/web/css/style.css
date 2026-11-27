@@ -6247,3 +6247,67 @@ grid-template-columns: minmax(200px, 2fr) 1fr auto;
   from { opacity: 0.25; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
+
+/* ==== 模块页（原地切换，不弹层）====
+   NAS / 知识库问答 / 桌面收纳 / 基金管家 点开后像切标签一样原地换画面：
+   网格淡出、模块页淡入，顶部标签条互切，点「桌面」或 Esc 切回。
+   标签条复用 .space-switch 的视觉语言；模块页是一个圆角面板卡，
+   占据与 #widget-grid 完全相同的区域（flex:1）。 */
+.module-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin: 2px 2px 0;
+  padding: 3px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg-panel-2);
+  backdrop-filter: blur(8px);
+  width: fit-content;
+}
+.module-tabs[hidden] { display: none; }
+.mtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--t-fast);
+}
+.mtab:hover { background: var(--bg-hover); color: var(--text); }
+.mtab.active {
+  background: var(--blue-500);
+  border-color: var(--blue-500);
+  color: #08131f;
+  font-weight: 600;
+}
+.mtab .sp-ico { font-size: 12px; line-height: 1; }
+.mtab:focus-visible { outline: 2px solid var(--blue-500); outline-offset: 1px; }
+
+.module-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 2px 2px 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: rgba(var(--panel-tint), calc(var(--panel-alpha) + 0.2));
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(calc(var(--blur-panel) * 1.4)) saturate(150%);
+  -webkit-backdrop-filter: blur(calc(var(--blur-panel) * 1.4)) saturate(150%);
+  overflow: hidden;
+}
+.module-page[hidden] { display: none; }
+.module-page.page-fade { animation: moPanelIn 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+/* 渲染壳 .view 的伸缩规则与浮层 .mo-body 内保持一致 */
+.module-page .view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.module-page .view-header { flex: 0 0 auto; }
+.module-page .view-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

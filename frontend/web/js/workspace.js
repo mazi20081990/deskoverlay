@@ -87,6 +87,12 @@ const CARDS = [
 // 不是「有卡片但藏起来」，所以无需在此排除。
 const TASKBAR_ONLY = new Set(["settings"]);
 
+// 原地切换模块（用户 2026-11-27 指定）：NAS / 知识库问答 / 桌面收纳 / 基金管家
+// 这四个**不做弹层** —— 点卡片 / 点任务栏都像切标签一样原地换画面：
+// 网格淡出、模块页淡入，顶部标签条可互切，点「桌面」或按 Esc 切回。
+// 其余模块（仪表盘 / 音乐 / 设置 / 备忘 等）仍走浮层 overlay。
+const IN_PLACE_MODULES = new Set(["nas", "knowledge", "deskorganize", "fund"]);
+
 // -------------------- 双桌面（工作 / 生活） --------------------
 // 交互原则（用户 2026-11-27 指定）：切换必须**原地换画面** —— 点一下，整块网格
 // 换成另一张桌面的卡片，绝不弹浮层/弹窗。浮层只承载单模块的详情页。
@@ -345,7 +351,11 @@ function initOverlayRefs() {
 }
 
 export function openModule(id) {
+  // 原地切换模块：不弹层，直接换画面（入口统一走这里 —— 卡片、任务栏、启动恢复）
+  if (IN_PLACE_MODULES.has(id)) { openInPlace(id); return; }
   initOverlayRefs();
+  // 原地模块页还开着时先切回桌面，避免浮层叠在模块页上两层混着
+  if (isPageOpen()) closeInPlace();
   if (!id || !VIEW_RENDERERS[id] || !overlayEl) return;
   // 同一模块重复点：不重建视图（保住滚动位置与正在跑的定时器）
   if (overlayModuleId === id && !overlayEl.hidden) return;
@@ -396,6 +406,96 @@ function closeModule() {
 
 function isModuleOpen() {
   return !!overlayEl && !overlayEl.hidden;
+}
+
+// -------------------- 模块页（原地切换，不弹层） --------------------
+// 与浮层共用 OverlayView 渲染壳（渲染器只用 header / body / onDestroy）。
+// 打开时 #widget-grid 隐藏、#module-page 淡入，顶部 #module-tabs 标签条出现；
+// 「桌面」标签 / Esc 切回网格。桌面切换器在模块页打开期间隐藏，避免误触。
+let pageEl = null;
+let pageView = null;
+let pageModuleId = null;
+let tabsEl = null;
+
+function initPageRefs() {
+  if (pageEl) return;
+  pageEl = document.getElementById("module-page");
+  tabsEl = document.getElementById("module-tabs");
+  tabsEl?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-mtab]");
+    if (!btn) return;
+    if (btn.dataset.mtab === "desktop") closeInPlace();
+    else openInPlace(btn.dataset.mtab);
+  });
+}
+
+// 标签条显隐 + 高亮当前标签；页关掉时整条隐藏
+function syncTabsUI() {
+  if (!tabsEl) return;
+  tabsEl.hidden = !pageModuleId;
+  tabsEl.querySelectorAll("[data-mtab]").forEach((b) => {
+    const active = b.dataset.mtab === pageModuleId;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  });
+}
+
+function openInPlace(id) {
+  initPageRefs();
+  if (!id || !VIEW_RENDERERS[id] || !pageEl) return;
+  // 同一模块重复点：不重建视图（保住滚动位置与正在跑的定时器，与浮层行为一致）
+  if (pageModuleId === id && !pageEl.hidden) return;
+  // 浮层还开着先关掉，避免两层叠着
+  if (isModuleOpen()) closeModule();
+
+  if (pageView) { pageView.destroy(); pageView = null; }
+  pageModuleId = id;
+  state.currentModule = id;
+  saveState();
+
+  const grid = gridEl();
+  if (grid) grid.hidden = true;
+  pageEl.hidden = false;
+  pageEl.innerHTML = "";
+  pageEl.classList.remove("page-fade");
+  void pageEl.offsetWidth; // 强制重排以重启动画
+  pageEl.classList.add("page-fade");
+  pageView = new OverlayView(pageEl, id);
+  try {
+    VIEW_RENDERERS[id](pageView);
+  } catch (e) {
+    console.warn("[workspace] 模块页渲染失败：", id, e);
+    pageEl.innerHTML = `<div class="dash-empty">模块加载失败：${esc(String(e && e.message || e))}</div>`;
+  }
+  requestAnimationFrame(() => pageView?.restoreScroll());
+  // 桌面切换器隐藏（网格都不可见，切桌面没有意义）
+  const sw = document.getElementById("space-switch");
+  if (sw) sw.hidden = true;
+  syncTabsUI();
+}
+
+function closeInPlace() {
+  if (!pageEl || pageEl.hidden) return;
+  if (pageView) { pageView.destroy(); pageView = null; }
+  pageModuleId = null;
+  pageEl.hidden = true;
+  pageEl.innerHTML = "";
+  const grid = gridEl();
+  if (grid) {
+    grid.hidden = false;
+    grid.classList.remove("space-fade");
+    void grid.offsetWidth;
+    grid.classList.add("space-fade");
+  }
+  const sw = document.getElementById("space-switch");
+  if (sw) sw.hidden = false;
+  state.currentModule = null;
+  saveState();
+  syncTabsUI();
+}
+
+function isPageOpen() {
+  return !!pageEl && !pageEl.hidden;
 }
 
 // -------------------- 卡片渲染 --------------------
@@ -2472,6 +2572,8 @@ export function toggleCardLibrary(force) {
 //    现在靠三件事让状态一眼可见：① 卡片实线+光晕 ② 顶部常驻横幅 ③ 参考网格线。
 let editMode = false;
 export function toggleEditMode() {
+  // 模块页开着时网格不可见，先切回桌面再进编辑态（否则横幅/参考线悬在空页面上）
+  if (editMode === false && isPageOpen()) closeInPlace();
   editMode = !editMode;
   const grid = document.getElementById("widget-grid");
   grid?.classList.toggle("edit-mode", editMode);
@@ -2984,10 +3086,11 @@ export function initWorkspace() {
     loadCredits();
   });
 
-  // Esc 关浮层（浮层开着时优先关浮层，不关帮助）
+  // Esc 关模块页 / 浮层（浮层开着时优先关浮层，其次关原地模块页，最后才轮到别的）
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (isModuleOpen()) { e.stopPropagation(); closeModule(); }
+    if (isModuleOpen()) { e.stopPropagation(); closeModule(); return; }
+    if (isPageOpen()) { e.stopPropagation(); closeInPlace(); }
   }, true);
 
   // 系统采样：首页任务栏要指标，所以常开（离开系统健康页也不停，任务栏还在用）
@@ -2998,7 +3101,7 @@ export function initWorkspace() {
   // 轻量：scheduler_status + scheduler_heat 都不带 output，开销可忽略。
   setInterval(() => {
     if (document.hidden) return;               // 页面不可见跳过，回到前台下一轮补
-    if (isModuleOpen()) return;                // 浮层打开时不刷首页卡（省 IPC）
+    if (isModuleOpen() || isPageOpen()) return; // 浮层/模块页打开时不刷首页卡（省 IPC）
     refreshSchedWarnings();
   }, 60000);
 }

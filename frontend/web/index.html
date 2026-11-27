@@ -34,6 +34,17 @@
         <button class="space-btn" data-space="life" role="tab" aria-selected="false"><span class="sp-ico">◈</span>生活</button>
       </div>
 
+      <!-- 模块标签条：NAS / 知识库问答 / 桌面收纳 / 基金管家 不做弹层（用户 2026-11-27 指定），
+           点卡片像切标签一样原地换画面 —— 网格淡出、模块页淡入，点「桌面」标签切回。
+           视觉与桌面切换器（.space-switch）同一套语言。 -->
+      <div class="module-tabs" id="module-tabs" role="tablist" aria-label="模块切换" hidden>
+        <button class="mtab" data-mtab="desktop" role="tab"><span class="sp-ico">▣</span>桌面</button>
+        <button class="mtab" data-mtab="nas" role="tab">NAS 文件</button>
+        <button class="mtab" data-mtab="knowledge" role="tab">知识库问答</button>
+        <button class="mtab" data-mtab="deskorganize" role="tab">桌面收纳</button>
+        <button class="mtab" data-mtab="fund" role="tab">基金管家</button>
+      </div>
+
       <!-- 一屏卡片网格：所有模块平铺于此，点卡片打开全屏浮层 -->
       <div id="widget-grid" class="widget-grid" role="list" aria-label="工作台卡片">
         <!-- 编辑态参考线：6 个 i 用和卡片完全相同的 grid 模板排布，
@@ -42,6 +53,10 @@
              竖线会切在卡片中间。 -->
         <div class="widget-grid__guides" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
+
+      <!-- 模块页：与 #widget-grid 同层，占据同一块区域。
+           打开时网格隐藏、这里淡入（见 workspace.js 的 openInPlace / closeInPlace）。 -->
+      <div id="module-page" class="module-page" hidden></div>
 
       <!-- 编辑态横幅：只在 .widget-grid.edit-mode 时显示（CSS 控制），平时 display:none 不占位。
            必须有：原来进入编辑态只弹一条 1.2 秒就消失的 toast，用户没注意到，
