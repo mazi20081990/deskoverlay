@@ -59,15 +59,13 @@ function nice(v, digits) {
 }
 
 // 把用户填的「接口地址」补成完整的 chat/completions 端点。
-// 各家 OpenAI 兼容服务的基址深浅不一（DeepSeek 用 /v1、智谱用 /api/paas/v4、
-// 通义用 /compatible-mode/v1），因此按「是否已带版本段」判断，而不是硬拼 /v1。
-export function resolveEndpoint(baseUrl) {
-  const u = String(baseUrl || "").trim().replace(/\/+$/, "");
-  if (!u) return "";
-  if (/\/chat\/completions$/i.test(u)) return u;      // 已经是完整端点
-  if (/\/v\d+[a-z]*$/i.test(u)) return u + "/chat/completions"; // …/v1、…/v4、…/compatible-mode/v1
-  return u + "/v1/chat/completions";                  // 只给了主机名/路径前缀
-}
+// ⚠ 2026-11-30：实现已上移到 ai-endpoint.js（全站唯一真相），这里只做转发。
+//   原因：本模块原本自带一份拼接规则，knowledge.js 又自带另一份，
+//   两份规则不一致时「同一个地址在知识库能通、在基金这里 404」。
+//   而「探测端点」若与「实际调用端点」算得不同，探测就没有意义。
+//   ai-endpoint.js 是纯函数模块（无 DOM / 无 state / 无时钟），不破坏本模块的纯度约束。
+import { resolveEndpoint } from "../ai-endpoint.js";
+export { resolveEndpoint };
 
 // ============================ 快照组装 ============================
 // sum：视图 computeHoldSummary() 的返回值（口径与界面完全一致）

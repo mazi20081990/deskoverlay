@@ -469,6 +469,24 @@ export async function loadState() {
         });
       }
     }
+    // AI 接口体检结论（ai-health.js 写入）：{ status, code, message, detail,
+    //   checkedAt, latencyMs, httpStatus, level, models, endpoint, model }
+    // ⚠ models 列表可能有几十项，全量写进 state.json 会把主状态撑大；
+    //   这里只留前 20 个（排查时够用），历史结论也不留（旧的体检结论没参考价值）。
+    if (!a.health || typeof a.health !== "object" || Array.isArray(a.health)) a.health = {};
+    const h = a.health;
+    if (typeof h.status !== "string") h.status = "unconfigured";
+    if (typeof h.code !== "string") h.code = "";
+    if (typeof h.message !== "string") h.message = "";
+    if (typeof h.detail !== "string") h.detail = "";
+    if (!Number.isFinite(Number(h.checkedAt))) h.checkedAt = 0;
+    if (!Number.isFinite(Number(h.latencyMs))) h.latencyMs = 0;
+    if (!Number.isFinite(Number(h.httpStatus))) h.httpStatus = 0;
+    if (typeof h.level !== "string") h.level = "none";
+    if (typeof h.endpoint !== "string") h.endpoint = "";
+    if (typeof h.model !== "string") h.model = "";
+    if (!Array.isArray(h.models)) h.models = [];
+    else h.models = h.models.filter((m) => typeof m === "string").slice(0, 20);
   }
   // 追剧记录（watchLog）：功能已移除，老 state.json 里可能还留着，这里主动清掉。
   // 源码里已经没有任何引用（全仓 findstr 0 命中），纯粹是历史孤儿数据。

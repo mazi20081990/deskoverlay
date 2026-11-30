@@ -14,6 +14,8 @@ import { createEstimator } from "./fund-estimator.js";
 import { createFundAi, createStreamParser, extractContent, AI_DEFAULTS, AI_HISTORY_MAX } from "./fund-ai.js";
 import { createSelect } from "../selectbox.js";
 import { createDatePicker } from "../datepicker.js";
+// AI 接口体检：配置区「检测连接」+ 分析前拦截
+import { check as aiCheck, preflight as aiPreflight, invalidate as aiInvalidate } from "../ai-health.js";
 
 const ID = "fund";
 const TITLE = "基金管家";
@@ -2354,6 +2356,10 @@ export function renderFund(view) {
           <label class="fai-field"><span>超时（秒）</span>
             <input class="input" id="fai-timeout" type="number" min="10" max="600" step="10" value="${Math.round(cfg.timeoutMs / 1000)}"
               title="推理较慢的模型需要更长的等待时间（上限 600 秒）" /></label>
+          <div class="fai-field fai-checkrow">
+            <button class="btn-ghost btn-xs" id="fai-check">检测连接</button>
+            <span class="fai-checkmsg" id="fai-checkmsg"></span>
+          </div>
         </div>` : ""}
       </div>
       <div class="fund-block">
@@ -2451,6 +2457,10 @@ export function renderFund(view) {
         ? AI_DEFAULTS.timeoutMs : Math.max(10, Math.min(600, Math.round(s))) * 1000;
     }
     save();
+    // 配置变了 → 旧的体检结论作废。
+    // 不在 save() 里做：save() 行情刷新也会调，那样每次刷新都作废结论，
+    // 顶栏的状态灯会一直闪。真正变的是 AI 配置，所以只在 commitCfgFromDom 里作废。
+    aiInvalidate();
   }
 
   // ---------- 流式分析 ----------
@@ -2462,6 +2472,17 @@ export function renderFund(view) {
     if (!cfg.baseUrl.trim()) { aiCfgOpen = true; aiErr = "请先填写接口地址"; renderWHAi(); return; }
     if (!cfg.model.trim()) { aiCfgOpen = true; aiErr = "请先填写模型名称"; renderWHAi(); return; }
     if (!cfg.apiKey) { aiCfgOpen = true; aiErr = "请先填写 API Key"; renderWHAi(); return; }
+    // ── 分析前拦截 ───────────────────────────────────────────
+    // 体检已知接口坏着（Key 失效 / 余额不足 / 端点写错）就别再发一次
+    // 等 30~120 秒才报错的请求；直接把原因和设置入口摆出来。
+    const blocked = aiPreflight();
+    if (blocked) {
+      aiCfgOpen = true;
+      aiErr = "接口异常：" + blocked;
+      renderWHAi();
+      toast("接口异常：" + blocked);
+      return;
+    }
     const snap = aiSnapshot();
     if (!snap) { aiErr = "还没有持仓记录，无法分析"; renderWHAi(); return; }
 
@@ -2592,6 +2613,35 @@ export function renderFund(view) {
     if (runBtn) runBtn.addEventListener("click", runAnalyze);
     const stopBtn = q("#fai-stop");
     if (stopBtn) stopBtn.addEventListener("click", stopAnalyze);
+
+    // ── AI 接口体检：检测连接 ──────────────────────────────────
+    // 用输入框里的当前值来探（改了没保存也能测），结果就地显示。
+    const checkBtn = q("#fai-check");
+    if (checkBtn) checkBtn.addEventListener("click", async () => {
+      const msg = q("#fai-checkmsg");
+      checkBtn.disabled = true;
+      const old = checkBtn.textContent;
+      checkBtn.textContent = "检测中…";
+      if (msg) { msg.textContent = ""; msg.className = "fai-checkmsg"; }
+      const cfg = {
+        baseUrl: (q("#fai-url")?.value || aiCfg().baseUrl || "").trim(),
+        model: (q("#fai-model")?.value || aiCfg().model || "").trim(),
+        apiKey: (q("#fai-key")?.value || aiCfg().apiKey || "").trim(),
+      };
+      const res = await aiCheck({ cfg, force: true });
+      if (msg) {
+        const tone = res.status === "ok" ? "ok" : res.status === "warn" ? "warn"
+          : res.status === "unconfigured" ? "idle" : "error";
+        msg.textContent = res.message || "";
+        msg.className = "fai-checkmsg is-" + tone;
+        msg.title = res.detail || res.message || "";
+      }
+      checkBtn.disabled = false;
+      checkBtn.textContent = old;
+      toast(res.status === "ok" ? "检测通过：" + res.message
+        : res.status === "unconfigured" ? "请先填写接口地址、模型和 API Key"
+        : "检测未通过：" + (res.message || "未知错误"));
+    });
 
     q("#fai-copy").addEventListener("click", async () => {
       const r = aiCurReport();

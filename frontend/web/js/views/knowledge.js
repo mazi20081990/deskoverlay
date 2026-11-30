@@ -5,8 +5,14 @@
 import { invoke, listen } from "../bus.js";
 import { esc } from "../utils.js";
 import { toast } from "../toast.js";
+import { state } from "../state.js";
 import { showDialog } from "./common.js";
 import { ICON_SEARCH, ICON_AI } from "../icons.js";
+// 端点拼接统一走 ai-endpoint.js：探测端点与实际调用端点必须一致，
+// 否则会出现「体检说正常、一发问就 404」的割裂。
+import { resolveEndpoint, normalizeBaseUrl } from "../ai-endpoint.js";
+// AI 接口体检：发问前拦截 + 配置区「检测连接」按钮
+import { check as aiCheck, preflight as aiPreflight, health as aiHealth, isConfigured as aiConfigured, invalidate as aiInvalidate } from "../ai-health.js";
 
 const STYLE = `
 .kb-wrap{display:grid;grid-template-columns:1fr 300px;gap:12px;height:100%;min-height:0}
@@ -15,6 +21,13 @@ const STYLE = `
 .kb-bar .spacer{flex:1}
 .kb-status{font-size:12px;color:var(--text-dim,#8b929d)}
 .kb-status.ready{color:#5ec27a}.kb-status.building{color:#e3b341}
+/* AI 接口体检状态条：与顶栏「模型状态」胶囊同一套语义（绿=正常 黄=有隐患 红=异常） */
+.kb-ai-status{font-size:12px;color:transparent;display:none}
+.kb-ai-status:not(:empty){display:inline}
+.kb-ai-status.is-ok{color:#5ec27a}
+.kb-ai-status.is-warn{color:#e3b341}
+.kb-ai-status.is-error{color:#ff7b72}
+.kb-ai-status.is-idle{color:var(--text-faint,#6b7280)}
 .kb-cfg{display:grid;grid-template-columns:1fr;gap:8px;padding:12px;border-radius:12px;
   border:1px solid var(--border,#3a3f4a);background:var(--bg-panel,#252a34)}
 .kb-cfg label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim,#9aa0aa)}
@@ -61,10 +74,12 @@ const STYLE = `
 `;
 
 // 从 API Key 里推断 baseUrl（用户可能只填了 key）
+// ⚠ 端点拼接已统一到 ai-endpoint.js 的 resolveEndpoint ——
+//   原来这里自己拼 `baseUrl + "/chat/completions"`，遇到需要带 /v1 的服务（OpenAI 系、
+//   DeepSeek 官方文档写法）就会 404；而且与基金 AI 的拼接规则不一致，
+//   同一个地址在两处表现不同。现在两处共用同一份规则。
 function normalizeUrl(u) {
-  u = (u || "").trim().replace(/\/+$/, "");
-  if (!u) return "https://api.deepseek.com";
-  return u;
+  return normalizeBaseUrl(u) || "https://api.deepseek.com";
 }
 
 export function renderKnowledge(view) {
@@ -90,7 +105,9 @@ export function renderKnowledge(view) {
       <div class="kb-main">
         <div class="kb-bar">
           <span class="kb-status" id="kb-status">索引状态：检查中…</span>
+          <span class="kb-ai-status" id="kb-ai-status"></span>
           <span class="spacer"></span>
+          <button class="btn-ghost" id="kb-check">检测连接</button>
           <button class="btn-ghost" id="kb-rebuild">重建索引</button>
           <button class="btn-ghost" id="kb-cfg-toggle">配置</button>
         </div>
@@ -214,8 +231,16 @@ export function renderKnowledge(view) {
       s.fund = s.fund || {};
       s.fund.ai = { ...(s.fund.ai || {}), ...ai };
       await invoke("save_state", { state: s });
+      // 同步内存里的 state 单例 —— ai-health.js / 基金 AI 都直接读它。
+      // 原来这里只 invoke("save_state") 直写磁盘，内存里的 state.fund.ai 还是旧值，
+      // 会出现「刚保存的新 Key，体检却还在用旧 Key 探」的不一致。
+      state.fund = state.fund || {};
+      state.fund.ai = { ...(state.fund.ai || {}), ...ai };
+      // 配置变了 → 旧的体检结论作废（否则新 Key 会被旧结论误拦）
+      aiInvalidate();
       toast("配置已保存（Key 仅存本机）");
       refreshStatus();
+      renderAiStatus();
     } catch (e) { toast("保存失败：" + (typeof e === "string" ? e : e.message)); }
   });
 
@@ -225,6 +250,44 @@ export function renderKnowledge(view) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
   });
   $("kb-send").addEventListener("click", ask);
+
+  // ── AI 接口检测 ──────────────────────────────────────────────
+  // 「检测连接」按钮：立刻探一次，把结论写在工具条上（绿/黄/红）。
+  // 不只是给个「好/坏」，还要说清是哪一类问题（Key 失效？余额不足？地址写错？）
+  function renderAiStatus(res) {
+    const el = $("kb-ai-status");
+    if (!el) return;
+    const h = res || aiHealth();
+    if (!h || !h.checkedAt) { el.textContent = ""; el.className = "kb-ai-status"; return; }
+    const tone = h.status === "ok" ? "ok" : h.status === "warn" ? "warn"
+      : h.status === "unconfigured" ? "idle" : "error";
+    const label = h.status === "ok" ? "模型接口正常" : (h.message || "接口异常");
+    el.textContent = label;
+    el.className = "kb-ai-status is-" + tone;
+    el.title = `${h.message || ""}${h.detail ? "\n" + h.detail : ""}`;
+  }
+
+  $("kb-check").addEventListener("click", async () => {
+    const btn = $("kb-check");
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = "检测中…";
+    // 用界面上已填的值来探（还没保存时也能测），而不是 state 里的旧值
+    const cfg = {
+      baseUrl: normalizeBaseUrl($("kb-url").value) || (ai.baseUrl || ""),
+      model: ($("kb-model").value || ai.model || "").trim(),
+      apiKey: ($("kb-key").value || ai.apiKey || "").trim(),
+    };
+    const res = await aiCheck({ cfg, force: true });
+    renderAiStatus(res);
+    btn.disabled = false;
+    btn.textContent = old;
+    toast(res && res.status === "ok" ? "检测通过：" + res.message
+      : res && res.status === "unconfigured" ? "请先填写接口地址、模型和 API Key"
+      : "检测未通过：" + (res ? res.message : "未知错误"));
+  });
+
+  renderAiStatus();
 
   function addMsg(role, text) {
     if (chat.querySelector(".kb-empty")) chat.innerHTML = "";
@@ -273,6 +336,18 @@ export function renderKnowledge(view) {
     const modelInput = ($("kb-model").value || "").trim();
     if (modelInput) ai.model = modelInput;
     if (!ai.apiKey) { toast("请点「配置」填入 DeepSeek API Key"); return; }
+
+    // ── 发问前拦截（关键）──────────────────────────────────────
+    // 后台体检已经知道接口坏着（Key 失效 / 余额不足 / 端点写错），就别再发一次
+    // 等 30~120 秒才报错的请求。直接把原因摆出来，并提示怎么修。
+    // 只在结论「新鲜」时拦 —— 太旧的结论可能已经过时，拦了反而误伤。
+    const blocked = aiPreflight();
+    if (blocked) {
+      toast("接口异常：" + blocked);
+      $("kb-cfg").style.display = "grid";   // 顺手把配置区摊开，让用户能直接改
+      renderAiStatus();
+      return;
+    }
     busy = true;
     $("kb-send").disabled = true;
     addMsg("q", q);
@@ -318,7 +393,7 @@ export function renderKnowledge(view) {
       });
       await invoke("http_post_stream", {
         streamId,
-        url: normalizeUrl(ai.baseUrl) + "/chat/completions",
+        url: resolveEndpoint(ai.baseUrl),
         body: JSON.stringify({ model: ai.model, stream: true, messages, temperature: ai.temperature ?? 0.3, max_tokens: ai.maxTokens ?? 1500 }),
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + ai.apiKey },
         timeoutMs: 120000,

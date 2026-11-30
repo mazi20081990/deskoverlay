@@ -15,6 +15,8 @@ import { initEyeCareCapsule } from "./eyeCareCapsule.js";
 import { initEyeCareWeb } from "./eyeCareWeb.js";
 import { initTopbarWeather } from "./views/weather.js";
 import { initTopbarExtras } from "./topbarExtras.js";
+import { initAiHealthCapsule } from "./aiHealthCapsule.js";
+import { startAutoCheck as startAiAutoCheck } from "./ai-health.js";
 import { Theme } from "./theme.js";
 import { toast } from "./toast.js";
 import { applyPrefs } from "./uiPrefs.js";
@@ -390,4 +392,8 @@ loadState().then(async () => {
 
   // 表头补充胶囊（待办/专注/世界时钟/搜索/喝水/久坐）——必须在护眼胶囊之后
   initTopbarExtras();
+
+  // AI 接口体检胶囊 + 后台定时巡检（防止模型 API / Key 失效到用户发问才发现）
+  initAiHealthCapsule();
+  startAiAutoCheck();
 });

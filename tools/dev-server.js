@@ -15,6 +15,7 @@ const cfg = require("./lib/config");
 const webdav = require("./lib/webdav");
 const kb = require("./lib/knowledge");
 const desk = require("./lib/deskorganize");
+const aiProbe = require("./lib/ai-probe");
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -152,6 +153,12 @@ const impl = {
     const b = Buffer.from(await r.arrayBuffer());
     return { status: r.status, base64: b.toString("base64") };
   },
+
+  // AI 接口健康探测：判断「Key 是否还有效 / 模型是否还在 / 端点是否写对 / 余额是否够」。
+  // 与 Rust 侧 ai_probe.rs 行为契约一致（字段名与判定语义都相同）。
+  // 入参由前端 ai-endpoint.js 算好：baseUrl / modelsUrls[] / chatUrl / model / apiKey。
+  // ⚠ 探测用的地址必须和实际调用用的地址一致，否则「探测通过但一调就挂」。
+  ai_probe: async (a) => aiProbe.probe(a),
 
   // 流式 POST：OpenAI 兼容接口（端砚/DeepSeek/OpenAI/自定义均可）
   http_post_stream: async (a) => {
