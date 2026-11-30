@@ -1,12 +1,15 @@
 // 原地切换专项检查（2026-11-27）：NAS/知识库/桌面收纳/基金管家 四模块不弹层，
 // 点卡片像切标签一样原地换画面 —— 网格隐藏、模块页淡入、标签条出现。
-// 流程：点 NAS 展开按钮 → 验证网格隐藏/页可见/标签高亮 → 标签条切知识库 →
+// 流程：点任务栏 NAS 入口 → 验证网格隐藏/页可见/标签高亮 → 标签条切知识库 →
 //       点「桌面」切回 → 网格恢复 → Esc 再开再关 → 刷新持久化（停在 NAS 页）。
 const { execFile } = require("child_process");
 const http = require("http");
 
 const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const PORT = 9344;
+// 2026-11-30：清掉占用调试端口的残留 headless Chrome —— 否则本脚本会连到
+// 上一轮的旧实例，看到旧页面/旧 CSS，产生假失败（已多次踩坑）。
+require("./lib/cdp.js").killPort(PORT);
 
 function get(path) {
   return new Promise((resolve, reject) => {
@@ -73,8 +76,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const results = [];
   const check = (name, ok, detail) => { results.push([ok, name, detail || ""]); };
 
-  // 1) 点 NAS 卡右上角展开按钮（data-open="nas"）
-  await evalJs(`document.querySelector('#widget-grid [data-open="nas"]').click(); 'ok'`);
+  // 1) 点底部任务栏的 NAS 入口（2026-11-30：NAS 已从桌面卡片改为任务栏入口 tb-nas）
+  await evalJs(`document.getElementById('tb-nas').click(); 'ok'`);
   await sleep(800);
   let s = JSON.parse(await snap());
   check("点NAS后网格隐藏", s.gridHidden === true, `gridHidden=${s.gridHidden}`);
@@ -96,7 +99,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     `gridHidden=${s.gridHidden} pageHidden=${s.pageHidden} tabsHidden=${s.tabsHidden} swHidden=${s.swHidden}`);
 
   // 4) 再开 NAS → Esc 关闭
-  await evalJs(`document.querySelector('#widget-grid [data-open="nas"]').click(); 'ok'`);
+  await evalJs(`document.getElementById('tb-nas').click(); 'ok'`);
   await sleep(700);
   await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 'ok'`);
   await sleep(500);
@@ -104,7 +107,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("Esc关闭模块页", s.gridHidden === false && s.pageHidden === true, `gridHidden=${s.gridHidden} pageHidden=${s.pageHidden}`);
 
   // 5) 打开 NAS → 刷新 → 应恢复停在 NAS 页（启动恢复 currentModule）
-  await evalJs(`document.querySelector('#widget-grid [data-open="nas"]').click(); 'ok'`);
+  await evalJs(`document.getElementById('tb-nas').click(); 'ok'`);
   await sleep(900);
   await send("Page.navigate", { url: "http://localhost:1420/" });
   await sleep(2500);

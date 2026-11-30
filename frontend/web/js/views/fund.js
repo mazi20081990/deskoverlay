@@ -153,6 +153,36 @@ export async function fetchIndexQuotes(opts) {
   return list;
 }
 
+// 生活桌基金卡的小走势图：上证指数近 30 个交易日收盘价。
+// 数据源走宿主 http_get（带 Referer），缓存与指数共用 bucket 但独立 key，
+// 30 分钟取一次，避免每次切桌面都打接口。
+export async function fetchFundCardSeries() {
+  const bucket = indexCacheBucket();
+  const rec = bucket && bucket.chart;
+  if (rec && typeof rec.at === "number" && Date.now() - rec.at < TTL_HISTORY) return rec.data;
+  const url = "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=sh000001&scale=240&ma=no&datalen=30";
+  let raw;
+  try {
+    raw = await withTimeout(invoke("http_get", { url, headers: SINA_H }));
+  } catch (e) {
+    if (rec && typeof rec.at === "number" && Date.now() - rec.at < STALE_WINDOW) return rec.data;
+    throw e;
+  }
+  const arr = JSON.parse(String(raw || "").replace(/^\uFEFF/, ""));
+  // 2026-11-29：生活桌基金卡改画真正的 K 线蜡烛图，保留完整开高低收。
+  const data = (Array.isArray(arr) ? arr : [])
+    .map((p) => ({
+      date: p.day,
+      value: Number(p.close),          // 兼容旧调用方（折线/涨跌计算）
+      open: Number(p.open), high: Number(p.high),
+      low: Number(p.low), close: Number(p.close),
+    }))
+    .filter((p) => p.date && Number.isFinite(p.value) && p.value > 0);
+  if (!data.length) throw new Error("走势数据为空");
+  if (bucket) bucket.chart = { at: Date.now(), data };
+  return data;
+}
+
 // 顶层超时包装：任务栏独立取数时也要有超时，不能只靠视图闭包里那份
 function withTimeout(p) {
   let timer = 0;

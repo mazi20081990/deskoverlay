@@ -50,6 +50,34 @@ function dataLocationInfo() {
   return { dataDir: DATA_DIR, source };
 }
 
+/**
+ * 改数据目录（设置页「资料保存位置」用）。
+ * 行为：建目录 → 把旧目录里的文件复制过去（不删旧的，防手滑）→ 写 data-location.json。
+ * 返回 { changed, dataDir, previous, restartRequired }：DATA_DIR 是进程启动时算好的，
+ * 运行中改不了，必须重启服务才生效 —— 这点要如实告诉前端。
+ */
+function setDataLocation(dir) {
+  const next = String(dir || "").trim();
+  if (!next) throw new Error("目录不能为空");
+  if (!path.isAbsolute(next)) throw new Error("请填绝对路径，例如 D:////DeskOverlayData");
+  fs.mkdirSync(next, { recursive: true });
+  const changed = path.resolve(next) !== path.resolve(DATA_DIR);
+  if (changed && fs.existsSync(DATA_DIR)) {
+    for (const name of fs.readdirSync(DATA_DIR)) {
+      const src = path.join(DATA_DIR, name);
+      const dst = path.join(next, name);
+      if (fs.existsSync(dst)) continue; // 已有就跳过，绝不覆盖用户在目标盘上的数据
+      try { fs.cpSync(src, dst, { recursive: true }); } catch (_) { /* 个别文件失败不阻断 */ }
+    }
+  }
+  fs.writeFileSync(
+    path.join(ROOT, "data-location.json"),
+    JSON.stringify({ dataDir: next, updatedAt: new Date().toISOString() }, null, 2) + "\n",
+    "utf8"
+  );
+  return { changed, dataDir: next, previous: DATA_DIR, restartRequired: changed };
+}
+
 function file(name) { return path.join(DATA_DIR, name); }
 
 function read(name, fallback) {
@@ -69,6 +97,7 @@ function write(name, value) {
 module.exports = {
   DATA_DIR,
   dataLocationInfo,
+  setDataLocation,
   file,
   loadState: () => read("state.json", {}),
   saveState: (s) => write("state.json", s),

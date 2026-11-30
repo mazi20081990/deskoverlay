@@ -10,32 +10,44 @@ const STYLE = `
 .nas-wrap{display:flex;flex-direction:column;gap:14px;height:100%;min-height:0}
 .nas-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .nas-bar .spacer{flex:1}
-.nas-path{flex:1;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid var(--line,#3a3f4a);
-  background:var(--input-bg,#1e222b);color:var(--text,#e8eaed);font-size:13px}
+.nas-path{flex:1;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid var(--border,#3a3f4a);
+  background:var(--bg-input,#1e222b);color:var(--text,#e8eaed);font-size:13px}
 .nas-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;
-  padding:14px;border-radius:12px;border:1px solid var(--line,#3a3f4a);background:var(--card,#252a34)}
+  padding:14px;border-radius:12px;border:1px solid var(--border,#3a3f4a);background:var(--bg-panel,#252a34)}
 .nas-config .full{grid-column:1/-1}
-.nas-config label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted,#9aa0aa)}
-.nas-config input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#3a3f4a);
-  background:var(--input-bg,#1e222b);color:var(--text,#e8eaed);font-size:13px;box-sizing:border-box}
-.nas-config .hint{font-size:11px;color:var(--muted,#7f8692)}
-.nas-list{flex:1;min-height:120px;overflow:auto;border-radius:12px;border:1px solid var(--line,#3a3f4a)}
-.nas-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line,#333844);
+.nas-config label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-dim,#9aa0aa)}
+.nas-config input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border,#3a3f4a);
+  background:var(--bg-input,#1e222b);color:var(--text,#e8eaed);font-size:13px;box-sizing:border-box}
+.nas-config .hint{font-size:11px;color:var(--text-dim,#7f8692)}
+.nas-list{flex:1;min-height:120px;overflow:auto;border-radius:12px;border:1px solid var(--border,#3a3f4a)}
+.nas-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border,#333844);
   cursor:default;font-size:13px}
-.nas-row:hover{background:var(--hover,#2c313c)}
+.nas-row:hover{background:var(--bg-hover,#2c313c)}
 .nas-row:last-child{border-bottom:none}
 .nas-row .ico{width:18px;height:18px;flex:none;color:#7ab0ff}
 .nas-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nas-row .nm.dir{cursor:pointer;color:#8ec5ff}
-.nas-row .sz{color:var(--muted,#8b929d);font-size:12px;min-width:64px;text-align:right}
+.nas-row .sz{color:var(--text-dim,#8b929d);font-size:12px;min-width:64px;text-align:right}
 .nas-row .ops{display:flex;gap:6px}
-.nas-mini{padding:4px 8px;border-radius:6px;border:1px solid var(--line,#3a3f4a);
-  background:transparent;color:var(--muted,#c3c9d2);cursor:pointer;font-size:12px}
+.nas-mini{padding:4px 8px;border-radius:6px;border:1px solid var(--border,#3a3f4a);
+  background:transparent;color:var(--text-dim,#c3c9d2);cursor:pointer;font-size:12px}
 .nas-mini:hover{border-color:#5b8def;color:#8ec5ff}
 .nas-mini.danger:hover{border-color:#e05a5a;color:#ff9b9b}
-.nas-empty{padding:28px;text-align:center;color:var(--muted,#8b929d);font-size:13px}
-.nas-status{font-size:12px;color:var(--muted,#8b929d)}
+.nas-empty{padding:28px;text-align:center;color:var(--text-dim,#8b929d);font-size:13px}
+.nas-status{font-size:12px;color:var(--text-dim,#8b929d)}
 .nas-status.ok{color:#5ec27a}.nas-status.err{color:#ff8f8f}
+/* 内嵌播放器：视频/音频直接在本页播放，不弹窗 */
+.nas-player{margin:0 0 12px;border-radius:12px;border:1px solid var(--border,#3a3f4a);
+  background:#000;overflow:hidden;display:flex;flex-direction:column}
+.nas-player video,.nas-player audio{width:100%;max-height:62vh;display:block;background:#000}
+.nas-player audio{max-height:none;padding:14px}
+.nas-player-head{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--bg-panel,#252a34)}
+.nas-player-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12.5px;color:var(--text,#e8eaed)}
+.nas-player-mode{font-size:10.5px;padding:2px 7px;border-radius:20px;background:rgba(122,176,255,.15);color:#8ec5ff}
+.nas-player-close{border:0;background:transparent;color:var(--text-dim,#9aa0aa);cursor:pointer;font-size:18px;line-height:1}
+.nas-player-close:hover{color:#ff9b9b}
+.nas-row .play{color:#8ec5ff;border-color:rgba(122,176,255,.5)}
 `;
 
 function fmtSize(n) {
@@ -45,6 +57,17 @@ function fmtSize(n) {
   let v = n;
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return `${v.toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+
+// 媒体类型判定：浏览器原生支持的走直连（可拖动），不支持的走 ffmpeg 转码。
+const VIDEO_DIRECT = /\.(mp4|webm|ogv|ogg)$/i;        // 注意 mp4 内的 H.265 仍可能播不了，播放失败自动降级转码
+const VIDEO_NEED_TRANS = /\.(mkv|avi|mov|flv|wmv|m4v|ts|m2ts|rmvb|rm|3gp)$/i;
+const AUDIO_EXT = /\.(mp3|m4a|aac|flac|wav|ogg)$/i;
+function mediaKind(name) {
+  if (VIDEO_NEED_TRANS.test(name)) return "video-trans";
+  if (VIDEO_DIRECT.test(name)) return "video-direct";
+  if (AUDIO_EXT.test(name)) return "audio";
+  return "";
 }
 
 export function renderNas(view) {
@@ -88,6 +111,7 @@ export function renderNas(view) {
         <button class="btn-ghost" id="nas-upload">↑ 上传</button>
         <button class="btn-ghost" id="nas-refresh">刷新</button>
       </div>
+      <div id="nas-player-host"></div>
       <div class="nas-list" id="nas-list"><div class="nas-empty">配置好连接后点「前往」或「刷新」浏览文件</div></div>
     </div>
   `);
@@ -148,22 +172,75 @@ export function renderNas(view) {
         box.innerHTML = `<div class="nas-empty">此目录为空</div>`;
         return;
       }
-      box.innerHTML = entries.map((e) => `
+      box.innerHTML = entries.map((e) => {
+        const mk = e.isDir ? "" : mediaKind(e.name);
+        return `
         <div class="nas-row" data-path="${esc(e.path)}" data-dir="${e.isDir ? "1" : "0"}">
           <span class="ico">${e.isDir ? ICON_FOLDER : ICON_CLOUD}</span>
           <span class="nm ${e.isDir ? "dir" : ""}" data-act="${e.isDir ? "enter" : "download"}">${esc(e.name)}</span>
           <span class="sz">${e.isDir ? "目录" : fmtSize(e.size)}</span>
           <span class="ops">
+            ${mk ? `<button class="nas-mini play" data-act="play" data-mk="${mk}" title="在本页播放">▶ 播放</button>` : ""}
             ${e.isDir ? "" : `<button class="nas-mini" data-act="download" title="下载到本地">下载</button>`}
             <button class="nas-mini danger" data-act="delete" title="删除">删除</button>
           </span>
-        </div>
-      `).join("");
+        </div>`;
+      }).join("");
       status(`共 ${entries.length} 项`, "ok");
     } catch (e) {
       box.innerHTML = `<div class="nas-empty">加载失败：${esc(typeof e === "string" ? e : e.message)}</div>`;
       status("加载失败", "err");
     }
+  }
+
+  // 内嵌播放：直连走 Range 流（可拖动进度），转码走 ffmpeg 实时 fMP4。
+  function play(path, name, mk) {
+    const host = $("nas-player-host");
+    const args = { path, cfg: collectCfg() };
+    const transcode = mk === "video-trans";
+    const url = transcode
+      ? `/api/nas-transcode?args=${encodeURIComponent(JSON.stringify(args))}`
+      : `/api/nas-stream?args=${encodeURIComponent(JSON.stringify(args))}`;
+    const isAudio = mk === "audio";
+    host.innerHTML = `<div class="nas-player">
+      <div class="nas-player-head">
+        <span class="nas-player-name">${esc(name)}</span>
+        <span class="nas-player-mode" id="nas-play-mode">${transcode ? "实时转码" : "直连播放"}</span>
+        ${!transcode ? `<button class="nas-mini" id="nas-play-trans" title="画面黑屏时点此：用 ffmpeg 转码后再播">转码播放</button>` : ""}
+        <button class="nas-player-close" id="nas-play-close" title="关闭播放器">×</button>
+      </div>
+      ${isAudio
+        ? `<audio controls autoplay src="${esc(url)}"></audio>`
+        : `<video controls autoplay playsinline src="${esc(url)}"></video>`}
+    </div>`;
+    const media = host.querySelector(isAudio ? "audio" : "video");
+    const fallback = () => {
+      if (transcode || media.dataset.fallback) {
+        toast("播放失败：该格式浏览器无法解码，请点「下载」用本地播放器打开");
+        return;
+      }
+      media.dataset.fallback = "1";
+      const args2 = { path, cfg: collectCfg() };
+      media.src = `/api/nas-transcode?args=${encodeURIComponent(JSON.stringify(args2))}`;
+      const mode = $("nas-play-mode");
+      if (mode) mode.textContent = "实时转码（直连黑屏已降级）";
+      media.play().catch(() => {});
+      toast("该视频浏览器无法直接解码，已自动切换转码播放");
+    };
+    media.addEventListener("error", fallback);
+    // H.265 / 10bit 的 MP4 可能只黑屏不报错（不触发 error），
+    // 因此提供手动「转码播放」按钮，用户看到黑屏时点一下即可，不靠猜测自动降级。
+    $("nas-play-trans")?.addEventListener("click", () => {
+      media.dataset.fallback = "1";
+      const args2 = { path, cfg: collectCfg() };
+      media.src = `/api/nas-transcode?args=${encodeURIComponent(JSON.stringify(args2))}`;
+      const mode = $("nas-play-mode");
+      if (mode) mode.textContent = "实时转码";
+      media.play().catch(() => {});
+      toast("已切换转码播放（首次出画面需几秒）");
+    });
+    $("nas-play-close").addEventListener("click", () => { media.pause(); host.innerHTML = ""; });
+    media.play().catch(() => {});
   }
 
   boxClick();
@@ -176,6 +253,8 @@ export function renderNas(view) {
       if (act === "enter") {
         stack.push(curPath);
         list(path);
+      } else if (act === "play") {
+        play(path, row.querySelector(".nm").textContent, row.querySelector("[data-act=play]").dataset.mk);
       } else if (act === "download") {
         const local = await invoke("pick_folder").catch(() => null);
         if (!local) return;

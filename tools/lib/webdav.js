@@ -129,8 +129,48 @@ async function stream(cfg, remotePath, req, res) {
     const v = upstream.headers.get(h);
     if (v) res.setHeader(h, v);
   }
-  const buf = Buffer.from(await upstream.arrayBuffer());
-  res.end(buf);
+  // 流式转发：视频动辄几 GB，绝不能整段读进内存再一次性写出。
+  // 逐块 pipe 并在背压时等 drain，Range 透传让浏览器能拖动进度条。
+  if (!upstream.body) { res.end(); return; }
+  const reader = upstream.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.length) {
+        if (!res.write(Buffer.from(value))) {
+          await new Promise((resolve) => res.once("drain", resolve));
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  res.end();
 }
 
-module.exports = { test, list, mkdir, remove, upload, download, stream };
+// 找到可用的 ffmpeg（PATH → winget 常见安装目录 → 项目 tools 目录）
+function findFfmpeg() {
+  const fs = require("fs");
+  const path = require("path");
+  const base = path.join(__dirname, "..", "..");
+  const home = process.env.USERPROFILE || process.env.HOME || "";
+  const candidates = [
+    "ffmpeg",
+    path.join(base, "tools", "ffmpeg.exe"),
+    ...fs.readdirSync(path.join(home, "AppData", "Local", "Microsoft", "WinGet", "Packages"))
+      .filter((d) => /Gyan\.FFmpeg/i.test(d))
+      .map((d) => path.join(home, "AppData", "Local", "Microsoft", "WinGet", "Packages", d, "ffmpeg-9.0.2-full_build", "bin", "ffmpeg.exe")),
+  ];
+  for (const c of candidates) {
+    try {
+      if (c === "ffmpeg") {
+        const r = require("child_process").spawnSync("ffmpeg", ["-version"], { windowsHide: true });
+        if (r.status === 0) return c;
+      } else if (fs.existsSync(c)) return c;
+    } catch (_) {}
+  }
+  return null;
+}
+
+module.exports = { test, list, mkdir, remove, upload, download, stream, findFfmpeg };

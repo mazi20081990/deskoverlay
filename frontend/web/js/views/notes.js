@@ -149,7 +149,7 @@ export function renderNotes(view) {
           <div class="spacer" style="flex:1 1 auto;"></div>
           <button id="nt-export" class="nt-tool" aria-label="导出为 Markdown">${SVG.export}</button>
           <span class="nt-tool-sep"></span>
-          <button id="nt-mode" class="nt-tool" aria-label="预览">${SVG.eye}</button>
+          <button id="nt-mode" class="nt-tool nt-mode-btn" aria-label="预览">${SVG.eye}<span class="nt-mode-text">预览</span></button>
           <button id="nt-pin" class="nt-tool pin" aria-label="置顶">${SVG.pin}</button>
           <button id="nt-del" class="nt-tool del" aria-label="删除笔记">${SVG.del}</button>
         </div>
@@ -761,14 +761,14 @@ export function renderNotes(view) {
       if (activeId) { clearTimeout(saveTimer); saveCurrent(); }
       elTextarea.hidden = true;
       elPreview.hidden = false;
-      elMode.innerHTML = SVG.edit;
+      elMode.innerHTML = `${SVG.edit}<span class="nt-mode-text">编辑</span>`;
       elMode.setAttribute("aria-label", "编辑");
       renderPreview(elTextarea.value);
       elPreview.scrollTop = 0;
     } else {
       elTextarea.hidden = false;
       elPreview.hidden = true;
-      elMode.innerHTML = SVG.eye;
+      elMode.innerHTML = `${SVG.eye}<span class="nt-mode-text">预览</span>`;
       elMode.setAttribute("aria-label", "预览");
       if (focus) elTextarea.focus();
     }
@@ -820,11 +820,14 @@ export function renderNotes(view) {
     const title = note.title || extractTitle(note.content) || "未命名笔记";
     try {
       const content = await inlineAttachments(note.content);
+      // 导出目录取「设置 → 存储 → 笔记导出位置」；没设就由后端落到系统下载目录。
+      const dir = String(state.settings?.paths?.notesExport || "").trim();
       const saved = await invoke("export_text_file", {
         defaultName: safeFileName(title) + ".md",
         content: buildMarkdown(title, content),
         filterName: "Markdown 文档",
         extensions: ["md"],
+        dir,
       });
       if (!saved) { toast("已取消导出"); return; }
       toast(`已导出 ${String(saved).split(/[\\/]/).pop()}`);

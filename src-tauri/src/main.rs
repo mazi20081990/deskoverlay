@@ -1833,6 +1833,75 @@ fn list_desktop_files() -> Result<Vec<DesktopFile>, String> {
     Ok(files)
 }
 
+/// 项目管理清单：扫描指定目录，只回传文件名/大小/修改时间，不读文件内容。
+#[derive(serde::Serialize)]
+struct ProjectFile {
+    name: String,
+    path: String,
+    size: u64,
+    mtime: u64,
+}
+
+#[derive(serde::Serialize)]
+struct ProjectScanResult {
+    root: String,
+    files: Vec<ProjectFile>,
+    truncated: bool,
+}
+
+#[tauri::command]
+fn project_scan(dir: String) -> Result<ProjectScanResult, String> {
+    if dir.trim().is_empty() {
+        return Err("请先填写项目目录".to_string());
+    }
+    let root = PathBuf::from(dir.trim());
+    if !root.exists() {
+        return Err(format!("项目目录不存在：{}", root.display()));
+    }
+    if !root.is_dir() {
+        return Err(format!("不是目录：{}", root.display()));
+    }
+    const SKIP: &[&str] = &[
+        "node_modules", ".git", ".svn", ".obsidian", "__pycache__", "dist", "build",
+        "target", ".venv", "venv", ".idea", ".vscode", "AppData", "System32",
+    ];
+    const MAX: usize = 5000;
+    let mut files = Vec::new();
+    let mut stack = vec![(root.clone(), 0usize)];
+    while let Some((cur, depth)) = stack.pop() {
+        if files.len() >= MAX { break; }
+        let Ok(entries) = fs::read_dir(&cur) else { continue };
+        for entry in entries.flatten() {
+            if files.len() >= MAX { break; }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || SKIP.iter().any(|s| name.eq_ignore_ascii_case(s)) {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(meta) = fs::metadata(&path) else { continue };
+            if meta.is_dir() {
+                if depth < 6 { stack.push((path, depth + 1)); }
+            } else if meta.is_file() {
+                let mtime = meta.modified().ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                files.push(ProjectFile {
+                    name,
+                    path: path.to_string_lossy().to_string(),
+                    size: meta.len(),
+                    mtime,
+                });
+            }
+        }
+    }
+    Ok(ProjectScanResult {
+        root: root.to_string_lossy().to_string(),
+        files,
+        truncated: files.len() >= MAX,
+    })
+}
+
 /// 用默认程序打开文件。
 #[tauri::command]
 fn open_file(name: String) -> Result<(), String> {
@@ -2166,7 +2235,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![quit_app, autostart::autostart_status, autostart::set_autostart, downloader::download_start, downloader::download_cancel, downloader::downloaded_list, downloader::downloaded_delete, downloader::local_track_assets, aliyundrive::ad_auth_bind, aliyundrive::ad_auth_status, aliyundrive::ad_unbind, aliyundrive::ad_list, aliyundrive::ad_search, aliyundrive::ad_play_url, aliyundrive::ad_upload_start, aliyundrive::ad_upload_cancel, aliyundrive::ad_upload_list, aliyundrive::ad_track_meta, aliyundrive::ad_direct_url, show_reminder, hide_reminder, reminder_ready, show_lyric, hide_lyric, lyric_ready, lyric_sync, lyric_set_locked, lyric_move, lyric_pos_commit, lyric_commit_display, lyric_menu_toggle, lyric_menu_ready, read_text_file, export_text_file, save_note_image, read_note_image, delete_note_image, http::http_get, http::http_get_bytes, http::http_post, http::http_post_stream, http::http_stream_cancel, fetch_favicon, load_state, save_state, backup_data, restore_data, get_theme, broadcast_theme, read_bg_data_url, prepare_wallpaper, list_desktop_files, image_thumbnail, open_file, open_path, pick_folder, pick_file, reveal_file, delete_file, rename_file, reveal_path, delete_path, rename_path, show_lock, hide_lock, taskbar_inset, file_index::index_status, file_index::search_files, file_index::rebuild_index, sys_bridge::start_system_sampling, sys_bridge::stop_system_sampling, sys_bridge::check_media_playing, sys_bridge::set_lock_monitor_enabled, peripheral::start_peripheral_sampling, peripheral::stop_peripheral_sampling, sedentary::set_sedentary_config, eyecare::set_eyecare_config, eyecare::restore_native_color, eyecare::eyecare_status, checkin::collect_checkin_state, scheduler::scheduler_runs, scheduler::scheduler_heat, scheduler::scheduler_run_now, scheduler::scheduler_cancel, scheduler::scheduler_clear_runs, scheduler::scheduler_reload_store, scheduler::scheduler_status, scheduler::scheduler_check_cron, scheduler_export::scheduler_export_preview, scheduler_export::scheduler_export_task, scheduler_export::scheduler_unexport_task, scheduler_export::scheduler_export_status, scheduler_export::scheduler_read_os_log, scheduler_export::scheduler_clear_os_log, ems::ems_refresh_now, nas::nas_load_config, nas::nas_save_config, nas::nas_test_connection, nas::nas_list, nas::nas_download, nas::nas_upload, nas::nas_mkdir, nas::nas_delete, knowledge::kb_load_config, knowledge::kb_save_config, knowledge::kb_status, knowledge::kb_rebuild, knowledge::kb_search, knowledge::kb_read_file])
+        .invoke_handler(tauri::generate_handler![quit_app, autostart::autostart_status, autostart::set_autostart, downloader::download_start, downloader::download_cancel, downloader::downloaded_list, downloader::downloaded_delete, downloader::local_track_assets, aliyundrive::ad_auth_bind, aliyundrive::ad_auth_status, aliyundrive::ad_unbind, aliyundrive::ad_list, aliyundrive::ad_search, aliyundrive::ad_play_url, aliyundrive::ad_upload_start, aliyundrive::ad_upload_cancel, aliyundrive::ad_upload_list, aliyundrive::ad_track_meta, aliyundrive::ad_direct_url, show_reminder, hide_reminder, reminder_ready, show_lyric, hide_lyric, lyric_ready, lyric_sync, lyric_set_locked, lyric_move, lyric_pos_commit, lyric_commit_display, lyric_menu_toggle, lyric_menu_ready, read_text_file, export_text_file, save_note_image, read_note_image, delete_note_image, http::http_get, http::http_get_bytes, http::http_post, http::http_post_stream, http::http_stream_cancel, fetch_favicon, load_state, save_state, backup_data, restore_data, get_theme, broadcast_theme, read_bg_data_url, prepare_wallpaper, list_desktop_files, project_scan, image_thumbnail, open_file, open_path, pick_folder, pick_file, reveal_file, delete_file, rename_file, reveal_path, delete_path, rename_path, show_lock, hide_lock, taskbar_inset, file_index::index_status, file_index::search_files, file_index::rebuild_index, sys_bridge::start_system_sampling, sys_bridge::stop_system_sampling, sys_bridge::check_media_playing, sys_bridge::set_lock_monitor_enabled, peripheral::start_peripheral_sampling, peripheral::stop_peripheral_sampling, sedentary::set_sedentary_config, eyecare::set_eyecare_config, eyecare::restore_native_color, eyecare::eyecare_status, checkin::collect_checkin_state, scheduler::scheduler_runs, scheduler::scheduler_heat, scheduler::scheduler_run_now, scheduler::scheduler_cancel, scheduler::scheduler_clear_runs, scheduler::scheduler_reload_store, scheduler::scheduler_status, scheduler::scheduler_check_cron, scheduler_export::scheduler_export_preview, scheduler_export::scheduler_export_task, scheduler_export::scheduler_unexport_task, scheduler_export::scheduler_export_status, scheduler_export::scheduler_read_os_log, scheduler_export::scheduler_clear_os_log, ems::ems_refresh_now, nas::nas_load_config, nas::nas_save_config, nas::nas_test_connection, nas::nas_list, nas::nas_download, nas::nas_upload, nas::nas_mkdir, nas::nas_delete, knowledge::kb_load_config, knowledge::kb_save_config, knowledge::kb_status, knowledge::kb_rebuild, knowledge::kb_search, knowledge::kb_read_file])
         .run(tauri::generate_context!())
         .expect("DeskOverlay 运行失败");
 }

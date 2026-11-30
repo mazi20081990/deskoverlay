@@ -10,7 +10,10 @@ import { invoke, Bus } from "./bus.js";
 // -------------------- 默认配置 --------------------
 export const DEFAULT_THEME = {
   version: 1,
-  scheme: "dark",            // "dark" | "light" | "auto"
+  // 2026-11-26 YG 要求：默认跟随系统深浅色。
+  // "auto" 由 resolveScheme() 解析成 dark|light 再写到 html[data-scheme]，
+  // CSS 只认 dark/light 两个值，所以 auto 不会漏到样式层。
+  scheme: "auto",            // "dark" | "light" | "auto"
   skinId: "builtin/default-dark",
   accent: { mode: "preset", presetId: "blue", hsl: [211, 100, 67] },
   background: {
@@ -321,6 +324,20 @@ export const Theme = {
 
   // 启动时调用（loadState 之后）
   async init() {
+    // 一次性迁移（2026-11-26）：老版本默认值写死 dark，用户从没主动选过的话
+    // 数据库里也是 dark，光改 DEFAULT_THEME 不生效。这里用 settings 里的标记位
+    // 做「只迁一次」：迁过就不再动，用户之后手动选深色/浅色都会正常保留。
+    try {
+      if (!state.settings) state.settings = {};
+      if (!state.settings.schemeAutoMigrated) {
+        state.settings.schemeAutoMigrated = true;
+        const cur = state.theme?.scheme;
+        if (!cur || cur === "dark") {
+          state.theme = { ...DEFAULT_THEME, ...(state.theme || {}), scheme: "auto" };
+          saveState();
+        }
+      }
+    } catch (_) { /* 迁移失败不影响启动 */ }
     this.config = normalizeTheme(state.theme);
     await applyTheme(document, this.config);
     this._watchSystem();

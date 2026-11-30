@@ -17,13 +17,17 @@
   <div id="app">
     <main id="main" aria-label="模块内容">
       <div class="main-clock" id="main-clock">
+        <!-- 顶栏质感层：细网格底纹（纯装饰，不吃点击） -->
+        <div class="mc-fx" aria-hidden="true"></div>
         <div class="mc-left">
-          <div class="mc-time" id="mc-time">--:--:--</div>
+          <div class="mc-time" id="mc-time"><span class="mc-hm">--:--</span><span class="mc-sec">--</span></div>
           <div class="mc-date-row">
             <div class="mc-date" id="mc-date"></div>
             <div class="mc-fest" id="mc-fest" hidden aria-label="节日·节气·假期"></div>
           </div>
         </div>
+        <!-- 表头天气（2026-11-26：原来是一张占 2 格的卡，YG 要求挪到顶部时钟条） -->
+        <div class="mc-weather" id="mc-weather" hidden aria-label="天气（点击刷新）"></div>
         <div class="mc-reminders" id="mc-reminders"></div>
       </div>
 
@@ -38,11 +42,12 @@
            点卡片像切标签一样原地换画面 —— 网格淡出、模块页淡入，点「桌面」标签切回。
            视觉与桌面切换器（.space-switch）同一套语言。 -->
       <div class="module-tabs" id="module-tabs" role="tablist" aria-label="模块切换" hidden>
-        <button class="mtab" data-mtab="desktop" role="tab"><span class="sp-ico">▣</span>桌面</button>
+        <button class="mtab" data-mtab="desktop" role="tab"><span class="sp-ico">▣</span>首页</button>
         <button class="mtab" data-mtab="nas" role="tab">NAS 文件</button>
         <button class="mtab" data-mtab="knowledge" role="tab">知识库问答</button>
         <button class="mtab" data-mtab="deskorganize" role="tab">桌面收纳</button>
         <button class="mtab" data-mtab="fund" role="tab">基金管家</button>
+        <button class="mtab" data-mtab="project" role="tab">项目管理</button>
       </div>
 
       <!-- 一屏卡片网格：所有模块平铺于此，点卡片打开全屏浮层 -->
@@ -63,7 +68,7 @@
               就以为「点编辑模式没反应」。 -->
       <div class="edit-banner" aria-live="polite">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M3 12h18"/><path d="M8 7l4-4 4 4"/><path d="M8 17l4 4 4-4"/><path d="M7 8l-4 4 4 4"/><path d="M17 8l4 4-4 4"/></svg>
-        <span>拖动卡片换位 · 拖右下角改大小 · 点卡片左下角 ✕ 移除 · 再点一次「编辑」保存</span>
+        <span>卡片顶部 宽/高 −＋ 调大小 · ←↑↓→ 移动位置（也可拖动）· 左下角 ✕ 移除 · 再点一次「编辑」保存</span>
         <button class="edit-banner__library" id="tb-card-library" aria-label="卡片库（添加卡片）" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span>卡片库</span>
@@ -72,7 +77,7 @@
         <div class="card-library" id="card-library" hidden></div>
       </div>
 
-      <!-- 底部任务栏：设置 / 指标 / 时间 / 基金行情 / 编辑模式 / 退出 -->
+      <!-- 底部任务栏：NAS / 知识库 / 桌面收纳 / 设置 / 指标 / 时间 / 基金行情 / 编辑模式 / 退出 -->
       <footer class="taskbar" id="taskbar">
         <div class="taskbar__left">
           <button class="taskbar-btn" id="tb-nas" aria-label="飞牛 NAS">

@@ -86,9 +86,26 @@ export const state = {
   },
   ideabox: [], // 灵感碎片：{ id, text, tag, ts }（按添加顺序排列）
   ideaTags: [], // 灵感碎片自定义标签（内置标签之外的扩展）
+  // 生活工具卡（2026-11-29 卡片库扩充）：纪念日 / 心情 / 习惯打卡 / 每日一言
+  countdowns: [], // 纪念日倒计时：{ id, title, date:"YYYY-MM-DD" }
+  moodLogs: {},   // 心情打卡：{ "YYYY-MM-DD": emoji }
+  habits: [],     // 习惯打卡：{ id, name, dates:["YYYY-MM-DD"] }
+  stickies: [],   // 速记便签：{ id, text, at }（卡片只显示第一条）
+  offWork: { start: "09:00", time: "18:00" }, // 下班倒计时卡的上下班时间
   mineBest: {}, // 扫雷最佳用时（秒）：{ easy, medium, hard }
   musicSources: [], // 音乐音源插件：{ id, name, src, code }
+  // NAS 曲库（2026-11-29 YG 要求「能加文件夹」）：
+  //   musicFolders: 收藏的 NAS 文件夹 { id, name, path, count } —— 整体连播，支持递归子目录
+  //   musicTracks:  收藏的单曲        { id, name, path, size }
+  musicFolders: [],
+  musicTracks: [],
   favorites: [], // 收藏的歌曲：{ title, artist, artwork, url }
+  radioFavorites: [], // 收藏的电台节目：{ id, title, show, url, art, date, durMs, kind, favAt }
+  radioStreams: [],   // 自定义直播流：{ id, name, url }
+  radioSubs: [],      // 播客/广播剧 RSS 订阅：{ id, name, url, kind:'pod'|'drama' }
+  // 项目管理 v2（2026-11-29）：多项目，每个项目按类型有独立清单/阶段/进度。
+  // items: [{ id, name, type:'rd'|'eng'|'coop'|'other', dir, checked:{}, progress:null|0-100, stage, note }]
+  project: { items: [], activeId: "" },
   playback: { queue: [], index: -1, song: null, playing: false, currentTime: 0 }, // 音乐播放状态（重启恢复）
   navState: {}, // 各模块导航浏览状态：{ [moduleId]: { scrollTop, tab, ... } }（切换/重启后恢复）
   settings: { rememberModule: true }, // 应用设置：rememberModule=启动时回到上次模块
@@ -243,7 +260,33 @@ export async function loadState() {
   const todayKey = ymd();
   if (pm.date !== todayKey) { pm.date = todayKey; pm.done = 0; pm.minutes = 0; }
   if (!Array.isArray(state.musicSources)) state.musicSources = [];
+  // NAS 曲库：只保留结构正确的条目，避免老存档/手改文件把渲染搞崩
+  const normLibPath = (p) => String(p == null ? "" : p).replace(/^\/+/, "").trim();
+  if (!Array.isArray(state.musicFolders)) state.musicFolders = [];
+  state.musicFolders = state.musicFolders
+    .filter((f) => f && typeof f === "object" && normLibPath(f.path))
+    .map((f) => ({
+      id: String(f.id || ""),
+      name: String(f.name || normLibPath(f.path).split("/").pop() || "未命名文件夹"),
+      path: normLibPath(f.path),
+      count: Math.max(0, Math.round(Number(f.count)) || 0),
+      sub: !!f.sub,
+    }))
+    .filter((f) => f.id);
+  if (!Array.isArray(state.musicTracks)) state.musicTracks = [];
+  state.musicTracks = state.musicTracks
+    .filter((t) => t && typeof t === "object" && normLibPath(t.path))
+    .map((t) => ({
+      id: String(t.id || ""),
+      name: String(t.name || normLibPath(t.path).split("/").pop() || "未命名"),
+      path: normLibPath(t.path),
+      size: Math.max(0, Number(t.size) || 0),
+    }))
+    .filter((t) => t.id);
   if (!Array.isArray(state.favorites)) state.favorites = [];
+  if (!Array.isArray(state.radioFavorites)) state.radioFavorites = [];
+  if (!Array.isArray(state.radioStreams)) state.radioStreams = [];
+  if (!Array.isArray(state.radioSubs)) state.radioSubs = [];
   // 工作记录已整体移除（含 state.workLogs 与 views/worklog.js）——
   // 旧 state.json 里残留的 workLogs 字段会被 normalize 时直接丢弃（不做迁移，用户已确认清空）。
   // EMS 工作量统计：结构校验。四个数字允许 null（未抓到），其余非法值一律归 null，
@@ -266,6 +309,53 @@ export async function loadState() {
   // 灵感碎片自定义标签：结构校验（去重、非空、去内置重名）
   if (!Array.isArray(state.ideaTags)) state.ideaTags = [];
   state.ideaTags = Array.from(new Set(state.ideaTags.filter((t) => typeof t === "string" && t.trim())));
+  // 生活工具卡：结构校验
+  if (!Array.isArray(state.countdowns)) state.countdowns = [];
+  state.countdowns = state.countdowns.filter((c) => c && typeof c === "object" && c.id && typeof c.title === "string" && /^\d{4}-\d{2}-\d{2}$/.test(c.date || ""));
+  if (!state.moodLogs || typeof state.moodLogs !== "object" || Array.isArray(state.moodLogs)) state.moodLogs = {};
+  if (!Array.isArray(state.habits)) state.habits = [];
+  state.habits = state.habits.filter((h) => h && typeof h === "object" && h.id && typeof h.name === "string").map((h) => ({ ...h, dates: Array.isArray(h.dates) ? h.dates.filter((d) => typeof d === "string") : [] }));
+  // 速记便签（卡片库「速记便签」卡）：只留一张，多出来的历史草稿不丢，但不再显示
+  if (!Array.isArray(state.stickies)) state.stickies = [];
+  state.stickies = state.stickies
+    .filter((n) => n && typeof n === "object" && typeof n.text === "string")
+    .map((n) => ({ id: n.id || "st_legacy", text: n.text, at: Number(n.at) || 0 }));
+  // 下班倒计时：上下班时间（HH:MM）。缺字段补默认，格式不对也回默认，避免卡片算出 NaN。
+  if (!state.offWork || typeof state.offWork !== "object" || Array.isArray(state.offWork)) state.offWork = {};
+  if (!/^\d{2}:\d{2}$/.test(state.offWork.start || "")) state.offWork.start = "09:00";
+  if (!/^\d{2}:\d{2}$/.test(state.offWork.time || "")) state.offWork.time = "18:00";
+  // 项目管理 v2：老存档 { checked, dirOverride } 迁移成一个项目，绝不丢数据。
+  if (!state.project || typeof state.project !== "object" || Array.isArray(state.project)) {
+    state.project = { items: [], activeId: "" };
+  }
+  if (!Array.isArray(state.project.items)) {
+    const legacyChecked = (state.project.checked && typeof state.project.checked === "object" && !Array.isArray(state.project.checked))
+      ? { ...state.project.checked } : {};
+    const legacyDir = typeof state.project.dirOverride === "string" ? state.project.dirOverride
+      : (typeof state.settings?.paths?.project === "string" ? state.settings.paths.project : "");
+    if (Object.keys(legacyChecked).length || legacyDir) {
+      const id = "pj_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      state.project.items = [{ id, name: "我的项目", type: "rd", dir: legacyDir, checked: legacyChecked, progress: null, stage: "auto", note: "", createdAt: Date.now() }];
+      state.project.activeId = id;
+    } else {
+      state.project.items = [];
+      state.project.activeId = "";
+    }
+    delete state.project.checked; delete state.project.dirOverride;
+  }
+  state.project.items = state.project.items.filter((x) => x && typeof x === "object" && typeof x.id === "string");
+  for (const it of state.project.items) {
+    if (typeof it.name !== "string") it.name = "未命名项目";
+    if (!["rd", "eng", "coop", "other"].includes(it.type)) it.type = "rd";
+    if (typeof it.dir !== "string") it.dir = "";
+    if (!it.checked || typeof it.checked !== "object" || Array.isArray(it.checked)) it.checked = {};
+    if (it.progress !== null && (!Number.isFinite(Number(it.progress)) || Number(it.progress) < 0 || Number(it.progress) > 100)) it.progress = null;
+    if (typeof it.stage !== "string") it.stage = "auto";
+    if (typeof it.note !== "string") it.note = "";
+  }
+  if (!state.project.items.some((x) => x.id === state.project.activeId)) {
+    state.project.activeId = state.project.items[0]?.id || "";
+  }
   // 扫雷最佳用时：结构校验（数值类型）
   if (!state.mineBest || typeof state.mineBest !== "object" || Array.isArray(state.mineBest)) state.mineBest = {};
   for (const k of ["easy", "medium", "hard"]) {

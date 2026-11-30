@@ -7,6 +7,9 @@ const path = require("path");
 
 const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const PORT = 9345;
+// 2026-11-30：清掉占用调试端口的残留 headless Chrome —— 否则本脚本会连到
+// 上一轮的旧实例，看到旧页面/旧 CSS，产生假失败（已多次踩坑）。
+require("./lib/cdp.js").killPort(PORT);
 const OUT_DIR = "C:/Users/mazi2/WorkBuddy/2026-11-26-11-51-28";
 
 function get(p) {

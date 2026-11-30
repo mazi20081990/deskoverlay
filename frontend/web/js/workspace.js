@@ -2,7 +2,7 @@
 // 设计稿来源：.workbuddy/design/trae-workbench/pages/桌面工作台.html（6 列网格，卡片即入口）。
 // 分工：本文件只管「工作台首页」的卡片渲染与浮层开关；模块内部仍由 views.js 的原渲染器负责，
 // 卡片只读 state / Tasks / Bus，绝不反向写入模块视图。
-import { MODULES, CHECKIN_RESULT_DIR } from "./config.js";
+import { MODULES } from "./config.js";
 import { state, saveState, saveStateNow } from "./state.js";
 import { Bus, Heartbeat, invoke } from "./bus.js";
 import { VIEW_RENDERERS } from "./views.js";
@@ -10,20 +10,27 @@ import { Tasks } from "./tasks.js";
 import { musicControl, musicLyricAt } from "./views/music.js";
 // 每日诗词卡：卡片只显示一句，浮层看全文；渲染逻辑集中在 views/poem.js
 import { renderPoemCard } from "./views/poem.js";
+// 心灵毒鸡汤卡（YG 2026-11-26 新增）：内置语料轮换，渲染逻辑在 views/poison.js
+import { renderPoisonCard } from "./views/poison.js";
+// 电台：并进音乐卡做第二个标签（YG 2026-11-26），数据源 iTunes Search（免 key）
+import { mountRadio } from "./views/radio.js";
+// 天气：2026-11-26 起不再占卡片，改由 views/weather.js 的 initTopbarWeather 画到时钟条
 // 指数行情取数（模块级导出）：任务栏无需打开基金模块即可显示大盘
-import { fetchIndexQuotes } from "./views/fund.js";
-// 签到实时查询：刷新按钮要能主动拉最新余额，不能只重读那个早上 10 点的旧文件
-import { createCheckin } from "./views/ai-checkin.js";
+import { fetchIndexQuotes, fetchFundCardSeries } from "./views/fund.js";
+// 项目管理：三张工作卡共用一个模块页，卡片渲染逻辑在 views/project.js
+import { renderProjectCards } from "./views/project.js";
+import { EXTRA_CARDS, EXTRA_IDS, EXTRA_REMOVED_IDS, renderExtraCard, initExtraCardEvents } from "./views/extraCards.js";
+import { applyModuleScale } from "./uiPrefs.js";
 import { LYRIC_PALETTES } from "./theme.js";
 // 待办弹窗：卡片标题栏的「新增」按钮复用浮层那套表单，不另写简化版
 import { showTaskModal } from "./views/dashboard.js";
-import { esc, ymd, hhmm } from "./utils.js";
+import { esc, ymd, hhmm, placeFixedBelow } from "./utils.js";
 import {
   ICON_AI,
   ICON_MUSIC,
   ICON_CHECK, ICON_PLAY, ICON_PAUSE, ICON_NEXT, ICON_PREV, ICON_GRID,
-  ICON_CREDIT, ICON_FOLDER, ICON_GLOBE, ICON_DOC, ICON_REFRESH, ICON_SPARK,
-  ICON_MUYU_BIG, ICON_EXPAND, ICON_PLUS, ICON_KANBAN, ICON_BELL,
+  ICON_FOLDER, ICON_GLOBE, ICON_DOC, ICON_REFRESH, ICON_SPARK,
+  ICON_EXPAND, ICON_PLUS, ICON_KANBAN, ICON_BELL,
   ICON_LYRICS,
 } from "./icons.js";
 
@@ -33,71 +40,67 @@ import {
 //   2) 其余模块做成 1 格小卡（icon + 名称），点开同样是全屏浮层，一个模块都不丢。
 // span 语义同设计稿：span-1 / span-2 / span-4，row-2 = 纵向占两行。
 const CARDS = [
-  // space: "work" | "life" —— 双桌面改造（2026-11-27）：每张卡归属一张桌面，
-  // 切换桌面时整块网格原地重建（不弹浮层），各桌面的布局分开存（state.settings.spaceCfg）。
+  // space: "work" | "life" —— 双桌面（公司端 2026-11-27 引入，2026-11-29 与本地功能合并）。
+  // 每张卡归属一张桌面，切桌面时整块网格原地重建（不弹浮层），布局按桌面分桶存。
+  // ⚠ 每张桌面各自不超过 24 格（6 列 × 4 行），否则会多出第 5 行破坏「一屏装下」。
+  //    工作桌 8+2+2+2+2+2+2+2 = 22；生活桌 2+2+2+2+2 = 10。
   { id: "tasks",    module: "dashboard",   title: "待办事项", kind: "tasks",    span: 4, row: 2, space: "work" },
   { id: "notes",    module: "notes",       title: "最近笔记", kind: "notes",    span: 2, row: 1, space: "work" },
   { id: "sched",    module: "scheduler",   title: "定时任务", kind: "sched",    span: 2, row: 1, space: "work" },
-  // 快捷访问：缩到 span-2（2 列 × 2 行 = 4 个快捷方式）。
-  // 原 span-4（4×2=8 个）。腾出 2 格给「每日诗词」卡，保持一屏 24 格不溢出。
   { id: "quick",    module: "quickaccess", title: "快捷访问", kind: "quick",    span: 2, row: 1, space: "work" },
-  // 电子木鱼：1 格宽。点击整张卡就敲一下（次数 +1），没有浮层。
-  // 原位置是「AI 资讯」卡（已随整个模块移除）。
-  { id: "muyu",     module: "muyu",        title: "电子木鱼", kind: "muyu",     span: 1, row: 1, space: "life" },
-  // 禅道：1 格宽，内部 2×2 四个数字。
-  // ⛔ 必须 span-1：网格是 6 列 × 4 行 = 24 格，原 worklog 占 1 格；
-  //    改成 span-2 会多占 1 格 → 总 25 格 → 溢出第 5 行，把「一屏装下」破坏掉。
-  // icon 用 ICON_KANBAN 而不是模块默认的 ICON_REQ：
-  //   ① ICON_REQ（文档+折角）和卡内「未验证需求」格子撞图，标题栏和格子一样很怪；
-  //   ② 「文档」读不出禅道是项目管理工具，层叠卡片+勾更像「一堆活儿」。
-  { id: "ems",      module: "ems-stats",   title: "禅道", kind: "ems",    span: 1, row: 1, space: "work", icon: ICON_KANBAN },
-// 灵感碎片：不再只是「图标 + 名称」的入口，改成「一颗灵感一颗星」的星图卡
-// icon 用 ICON_AI 的四角星芒，而不是灯泡（星星形状更适合「一颗灵感一颗星」）
-// ⚠ span-2 是布局需要：最后一行必须是 6 格（木鱼1 + 禅道1 + 灵感2 + 签到2）。
-//   原「AI 资讯」占 2 格，它删除后木鱼只占 1 格 → 只剩 5 格 → 右侧留一个空洞。
-//   星图卡本来就是「越宽星星铺得越开越好看」，补在这里最自然。
-  { id: "ideabox",  module: "ideabox",     title: "灵感碎片", kind: "ideas",    span: 2, row: 1, space: "life", icon: ICON_AI },
-  // 音乐播放卡：生活桌（原工作桌卡迁入）。kind "music" 有专属渲染（封面/歌词/播放控制）。
+  // 四象分析（原「电子木鱼」+「禅道」位合并而来，YG 指定删除木鱼、禅道改为四象限）：
+  //   数据来自待办（state.tasks）自动推导 —— 重要=优先级 P1/P2，紧急=有截止日且已到期/3 天内临期。
+  // ⛔ 不要再把 module 指到 dashboard：点一下整卡就跳到「待办事项」浮层，用户以为四象只是待办的快捷方式
+  //    （YG 2026-11-26 反馈）。它的定位是「待办数据的另一种看法」，点象限只在原地展开明细，不去别处。
+  { id: "quad",     module: "quad",        title: "四象分析", kind: "quad",     span: 2, row: 1, space: "work", icon: ICON_KANBAN },
+  // 项目管理（YG 2026-11-29）：替换原 NAS / 桌面收纳 / 知识库问答三张卡。
+  // 三张卡共用一个模块页，但各自有独立视图：清单进度 / 资料分类比对 / 齐套率。
+  // 4+2+2 = 8 格，正好接上原 2+2+4，工作桌仍是 24 格一屏。
+  { id: "project",         module: "project", title: "项目管理清单", kind: "project",         span: 4, row: 1, space: "work" },
+  { id: "projectDocs",     module: "project", title: "项目资料比对", kind: "projectDocs",     span: 2, row: 1, space: "work" },
+  { id: "projectProgress", module: "project", title: "项目进度",     kind: "projectProgress", span: 2, row: 1, space: "work" },
+  // ⚠ NAS / 知识库问答 / 桌面收纳的卡片与底部任务栏入口已移除（YG 2026-11-29），
+  //   仍可从顶部模块标签进入，功能没删，只是不再占工作桌卡片位。
+  // ---- 生活桌 ----
+  // 音乐播放卡：kind "music" 有专属渲染（封面/歌词/播放控制），卡头还能切「电台」标签。
+  // YG 2026-11-29：灵感 / 诗词 / 毒鸡汤缩到 1 格，基金卡也改 1 格并画走势图，
+  // 五张卡正好 2+1+1+1+1 = 6 格，一排放下，不再有半空的第二行。
   { id: "music",    module: "music",       title: "音乐播放", kind: "music",    span: 2, row: 1, space: "life" },
-  // 签到积分：WorkBuddy / Trae 两个账号的可用积分余额（数据来自签到脚本写的结果文件）。
-  // ⚠ 原「AI 资讯」模块已移除，签到卡不再有浮层可进 —— module 用独立的 "credits"
-  //    （不在 MODULES 里），点击只触发一次实时刷新，不打开任何面板。
-  { id: "credits",  module: "credits",     title: "签到积分", kind: "credits",  span: 2, row: 1, space: "work", icon: ICON_CREDIT },
-  // 每日诗词：首页 span-2 卡显示每日一句，右上角 data-open 进浮层看全文。
-  // 数据源 jinrishici（今日诗词）免费接口，每次刷新重新请求（YG 指定不缓存）。
-  // 快捷访问从 span-4 缩到 span-2（8 快捷→2×2 四个）腾出这 2 格，保持一屏 24 格。
-  { id: "poem",     module: "poem",        title: "每日诗词", kind: "poem",     span: 2, row: 1, space: "life", icon: ICON_LYRICS },
-  // ---- 双桌面新增卡（2026-11-27）：原任务栏专属入口升级成桌面卡 ----
-  // 工作桌放 NAS 文件 / 知识库问答 / 桌面收纳，生活桌放基金管家。
-  // 点击仍开浮层 —— 那是「单模块详情页」，与「桌面切换原地换画面」不冲突。
-  // 双桌面后每桌 24 格有余量，任务栏按钮保留（两处都能进）。
-  // ⚠ 工作桌合计 8+2+2+2+1+2+2+2+2 = 23 格 ≤ 24；生活桌 2+2+1+2+2 = 9 格（后续模块逐步补）。
-  { id: "nas",          module: "nas",          title: "NAS 文件",   kind: "mini", span: 2, row: 1, space: "work" },
-  { id: "knowledge",    module: "knowledge",    title: "知识库问答", kind: "mini", span: 2, row: 1, space: "work" },
-  { id: "deskorganize", module: "deskorganize", title: "桌面收纳",   kind: "mini", span: 2, row: 1, space: "work" },
-  { id: "fund",         module: "fund",         title: "基金管家",   kind: "mini", span: 2, row: 1, space: "life" },
+  { id: "ideabox",  module: "ideabox",     title: "灵感碎片", kind: "ideas",    span: 1, row: 1, space: "life", icon: ICON_AI },
+  { id: "poem",     module: "poem",        title: "每日诗词", kind: "poem",     span: 1, row: 1, space: "life", icon: ICON_LYRICS },
+  // 心灵毒鸡汤（YG 2026-11-26）：每日诗词的姊妹卡，卡头三档 毒鸡汤 / 段子 / 为什么。
+  { id: "poison",   module: "poison",      title: "心灵毒鸡汤", kind: "poison", span: 1, row: 1, space: "life", icon: ICON_SPARK },
+  { id: "fund",     module: "fund",        title: "基金管家",   kind: "fundchart", span: 1, row: 1, space: "life" },
+  // ⛔ 天气卡已删（2026-11-26 要求挪到顶部时钟条，见 views/weather.js 的 initTopbarWeather）。
+  // ⛔ 独立的「电台」卡也不再单独占位：已合并进上面的 music 卡（卡头切「播放器 / 电台」）。
+  // ⛔ 签到积分卡已删（2026-11-26 YG 明确要求：能力做不实、弹窗扰人）。别加回来。
 ];
 
 // 不占卡片的模块：底部任务栏已经有入口，网格里再放一张就是重复。
-// 双桌面改造后 nas/knowledge/deskorganize/fund 都有了桌面卡（见上方 CARDS），
-// 只剩 settings 仍纯任务栏（设置不需要桌面卡）。
+//   fund     → 任务栏中部常驻上证指数（点击打开浮层）
+//   settings → 任务栏左侧「设置」按钮
 // ⛔ 这份清单必须与 cardList() 的补卡逻辑配套：否则它们会被当成「未覆盖模块」
 // 自动补回 1 格小卡，等于白删（补卡是为了让插件模块有位置，不是兜底所有模块）。
 // 注：system 不在这里 —— 它已从 MODULES 里彻底移除（浮层不要了），
 // 不是「有卡片但藏起来」，所以无需在此排除。
-const TASKBAR_ONLY = new Set(["settings"]);
+// 双桌面后 nas/knowledge/deskorganize/fund 都有桌面卡，只剩 settings 纯任务栏。
+// ⛔ 必须与 cardList() 的补卡逻辑配套，否则它们会被当「未覆盖模块」补回 1 格小卡。
+// 2026-11-29：nas / knowledge / deskorganize 的卡片和底部入口都撤了，
+// 但模块本身还在（顶部模块标签可进）——放进这个集合防止 cardList() 自动补 1 格小卡。
+const TASKBAR_ONLY = new Set(["settings", "nas", "knowledge", "deskorganize"]);
 
-// 原地切换模块（用户 2026-11-27 指定）：NAS / 知识库问答 / 桌面收纳 / 基金管家
+// 原地切换模块（公司端 2026-11-27 引入）：NAS / 知识库问答 / 桌面收纳 / 基金管家
 // 这四个**不做弹层** —— 点卡片 / 点任务栏都像切标签一样原地换画面：
-// 网格淡出、模块页淡入，顶部标签条可互切，点「桌面」或按 Esc 切回。
-// 其余模块（仪表盘 / 音乐 / 设置 / 备忘 等）仍走浮层 overlay。
-const IN_PLACE_MODULES = new Set(["nas", "knowledge", "deskorganize", "fund"]);
+// 网格隐藏、模块页淡入，顶部标签条可互切，点「桌面」或按 Esc 切回。
+// 其余模块（待办 / 音乐 / 设置 / 备忘 等）仍走浮层 overlay。
+// ⛔ 本地 11-26 那版是「整页浮层」（PAGE_MODULES），效果类似但会留遮罩层；
+//    这里统一改用公司端的原地切换，比浮层更接近「像知识库一样切窗口」的要求。
+const IN_PLACE_MODULES = new Set(["nas", "knowledge", "deskorganize", "fund", "project"]);
 
 // -------------------- 双桌面（工作 / 生活） --------------------
-// 交互原则（用户 2026-11-27 指定）：切换必须**原地换画面** —— 点一下，整块网格
-// 换成另一张桌面的卡片，绝不弹浮层/弹窗。浮层只承载单模块的详情页。
-// 布局状态按桌面分桶存：state.settings.spaceCfg[space] = { hidden, order, size }。
-// 首次运行把旧的全局布局（cardHidden/cardOrder/cardSize）迁移给 work 桌面。
+// 切换必须**原地换画面** —— 点一下，整块网格换成另一张桌面的卡片，绝不弹浮层。
+// 布局状态按桌面分桶存：state.settings.spaceCfg[space] = { hidden, order, size, pos }。
+// 首次运行把旧的全局布局（cardHidden/cardOrder/cardSize/cardPos）迁移给 work 桌面。
 function curSpace() {
   return state.settings?.space === "life" ? "life" : "work";
 }
@@ -115,8 +118,7 @@ function migrateSpaceLayout() {
     work: { hidden: oldHidden, order: oldOrder, size: oldSize, pos: oldPos },
     life: { hidden: [], order: [], size: {}, pos: {} },
   };
-  // 旧字段保留不删（state.js 的规范化还能兜底），但迁移标记防重复
-  state.settings.spaceMigrated = true;
+  state.settings.spaceMigrated = true; // 旧字段保留不删（state.js 仍能兜底），标记防重复迁移
 }
 
 // 当前桌面的布局配置（懒初始化，保证形状完整）
@@ -128,19 +130,36 @@ function spaceCfg() {
   if (!Array.isArray(cfg.order)) cfg.order = [];
   if (!cfg.size || typeof cfg.size !== "object") cfg.size = {};
   if (!cfg.pos || typeof cfg.pos !== "object") cfg.pos = {};
+  // 卡片库扩充卡：只有用户主动「＋添加」过的 id 才铺到网格（默认不占位置）
+  if (!Array.isArray(cfg.optionalAdded)) cfg.optionalAdded = [];
+  // 扩充卡改版：上一版有 11 张是现有卡的数字镜像，第三版又删掉与番茄钟重复的「专注计时」。
+  // 存档里可能还留着它们的 id，这里一并清掉，否则会出现「卡没了、占位/顺序还挂着」。
+  // ⚠ 用版本号而不是 true：每次删卡都要能再清一遍旧存档，否则老用户永远清不掉。
+  //    1 = 第二版清理，3 = 第三版（删 focusTimer）
+  if (cfg.__ecPurged !== 3) {
+    cfg.optionalAdded = cfg.optionalAdded.filter((id) => !EXTRA_REMOVED_IDS.includes(id));
+    cfg.hidden = cfg.hidden.filter((id) => !EXTRA_REMOVED_IDS.includes(id));
+    cfg.order = cfg.order.filter((id) => !EXTRA_REMOVED_IDS.includes(id));
+    for (const id of EXTRA_REMOVED_IDS) {
+      delete cfg.size[id];
+      delete cfg.pos[id];
+    }
+    cfg.__ecPurged = 3;
+  }
   return cfg;
 }
 
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
-const moduleTitle = (id) => MODULE_BY_ID.get(id)?.title || id;
+const EXTRA_BY_ID = new Map(EXTRA_CARDS.map((c) => [c.id, c]));
+const moduleTitle = (id) => MODULE_BY_ID.get(id)?.title || EXTRA_BY_ID.get(id)?.title || id;
 const moduleIcon = (id) => MODULE_BY_ID.get(id)?.icon || ICON_GRID;
 
 // 「有卡片但没有模块」的例外：这些卡的 module 不在 MODULES 里，也不开浮层。
 //   credits → 签到积分。原「AI 资讯」模块删除后它失去了宿主模块，但卡片要留
 //             （点击只做一次实时刷新）。
-//   poem    → 每日诗词。无浮层（展开看全文已砍），卡片本体显示一句 + 右上角刷新换一句。
+//   poem / poison / weather → 卡片本体即内容，无浮层（右上角刷新按钮换数据）。
 // ⛔ 不加这个集合，cardList() 的 MODULE_BY_ID.has() 过滤会把它们当「模块已删」丢掉。
-const CARDLESS_MODULES = new Set(["credits", "poem"]);
+const CARDLESS_MODULES = new Set(["quad", "poem", "poison"]);
 
 // -------------------- 卡片尺寸（用户可调）--------------------
 // 需求：「每个卡片都能改变大小」。实现为编辑模式下拖右下角把手，吸附到网格。
@@ -202,6 +221,41 @@ function applyCardSize(card, span, row) {
     const rw = parseInt(card.style.gridRow, 10) || 1;
     card.style.gridRow = `${rw} / span ${r}`;
   }
+  syncSizer(card);
+}
+
+// 编辑态卡片尺寸条：宽/高各一对 −/+，用户自己点，不必靠拖右下角。
+// ⛔ 用 <span role="button"> 而不是 <button>：mini 卡外层已是 <button>，
+//    嵌套 button 非法、会拆 DOM（与 removeBtnHTML 同样的坑）。
+function injectSizer(card) {
+  if (card.querySelector(".widget__sizer")) return;
+  const el = document.createElement("div");
+  el.className = "widget__sizer";
+  el.innerHTML = `<span class="ws-label">宽</span>
+    <span class="ws-btn" data-size-dim="span" data-size-step="-1" role="button" tabindex="-1" aria-label="宽度减一格">−</span>
+    <b data-size-num="span">1</b>
+    <span class="ws-btn" data-size-dim="span" data-size-step="1" role="button" tabindex="-1" aria-label="宽度加一格">＋</span>
+    <span class="ws-sep"></span>
+    <span class="ws-label">高</span>
+    <span class="ws-btn" data-size-dim="row" data-size-step="-1" role="button" tabindex="-1" aria-label="高度减一格">−</span>
+    <b data-size-num="row">1</b>
+    <span class="ws-btn" data-size-dim="row" data-size-step="1" role="button" tabindex="-1" aria-label="高度加一格">＋</span>
+    <span class="ws-sep"></span>
+    <span class="ws-btn ws-btn--move" data-move-step="up" role="button" tabindex="-1" aria-label="上移一格">↑</span>
+    <span class="ws-btn ws-btn--move" data-move-step="left" role="button" tabindex="-1" aria-label="左移一格">←</span>
+    <span class="ws-btn ws-btn--move" data-move-step="down" role="button" tabindex="-1" aria-label="下移一格">↓</span>
+    <span class="ws-btn ws-btn--move" data-move-step="right" role="button" tabindex="-1" aria-label="右移一格">→</span>`;
+  card.appendChild(el);
+  syncSizer(card);
+}
+
+function syncSizer(card) {
+  const s = card?.querySelector?.(".widget__sizer");
+  if (!s) return;
+  const sp = s.querySelector('[data-size-num="span"]');
+  const rw = s.querySelector('[data-size-num="row"]');
+  if (sp) sp.textContent = String(card.dataset.span || 1);
+  if (rw) rw.textContent = String(card.dataset.row || 1);
 }
 
 // 启动时按持久化值铺一遍
@@ -218,6 +272,7 @@ function applyCardSizes(grid) {
       ? { span: Number(s.span), row: Number(s.row) }
       : (defs.get(id) || { span: 1, row: 1 });
     applyCardSize(card, spanOf(id, d.span), rowOf(id, d.row));
+    injectSizer(card);
   });
 }
 
@@ -300,10 +355,17 @@ function cardList() {
   );
   const covered = new Set(designed.map((c) => c.module));
   const otherSpace = new Set(CARDS.filter((c) => (c.space || "work") !== s).map((c) => c.module));
+  // 其它模块兜底补卡：排除 extra 卡的 module（它们有自己的 optional 卡，别被补成 mini 重复）
+  const extraModuleIds = new Set(EXTRA_CARDS.map((c) => c.module));
   const extra = MODULES
-    .filter((m) => !covered.has(m.id) && !TASKBAR_ONLY.has(m.id) && !otherSpace.has(m.id) && !hidden.has(m.id))
+    .filter((m) => !covered.has(m.id) && !TASKBAR_ONLY.has(m.id) && !otherSpace.has(m.id) && !hidden.has(m.id) && !extraModuleIds.has(m.id))
     .map((m) => ({ id: m.id, module: m.id, title: m.title, kind: "mini", span: 1, row: 1, space: s }));
-  return designed.concat(extra);
+  // 卡片库扩充卡：当前桌面 + 用户主动添加过（optionalAdded）+ 未被移除
+  const addedOptional = new Set(spaceCfg().optionalAdded);
+  const optionalCards = EXTRA_CARDS.filter(
+    (c) => c.space === s && addedOptional.has(c.id) && !hidden.has(c.id),
+  );
+  return designed.concat(extra, optionalCards);
 }
 
 // -------------------- 浮层（模块全屏视图） --------------------
@@ -344,10 +406,8 @@ function initOverlayRefs() {
   overlayBody = document.getElementById("mo-body");
   const closeBtn = document.getElementById("mo-close");
   closeBtn?.addEventListener("click", closeModule);
-  // 点遮罩空白处关闭；点面板内部不关
-  overlayEl?.addEventListener("click", (e) => {
-    if (e.target === overlayEl) closeModule();
-  });
+  // ⛔ 不再「点遮罩空白处关闭」：模块浮层是全屏窗口语义（用户明确要求），
+  //    误点遮罩就销毁视图会丢掉正在编辑的配置。关闭只走右上角 X / Esc / 任务栏。
 }
 
 export function openModule(id) {
@@ -373,6 +433,11 @@ export function openModule(id) {
   if (subEl) subEl.textContent = "";
 
   overlayEl.hidden = false;
+  // 窗口切换（占满工作区、无半透明桌面背景、无外框）= page；
+  // 其余模块保持浮层卡片形态。
+  // ⛔ 2026-11-26 YG 明确要求：NAS / 知识库 / 桌面收纳 / 设置 这四个是「切换窗口」，
+  //    不要再做成中间弹出来的浮层（点背景还会有半透明遮罩，看着像弹窗）。
+  overlayEl.dataset.mode = PAGE_MODULES.has(id) ? "page" : "card";
   overlayBody.innerHTML = "";
   overlayView = new OverlayView(overlayBody, id);
   try {
@@ -398,11 +463,17 @@ function closeModule() {
   document.body.classList.remove("overlay-open");
   if (overlayView) { overlayView.destroy(); overlayView = null; }
   overlayModuleId = null;
-  // 关掉浮层就重新读一次积分文件：签到/AI 操作都在浮层里做，签完回来卡片该是新数字。
-  // ⛔ 定时任务卡的状态同步写在 loadCredits(true) 里（签到卡刷新按钮走同一条路径），
-  //    这里不重复拉，避免一次关闭打两轮 IPC。
-  loadCredits(true);
+  // 浮层一关，恢复目标就回到工作台 —— 否则 state.currentModule 还停在刚才的模块，
+  // 用户刷新页面会「凭空跳回」已关掉的模块（踩过：关了知识库刷新又进知识库）。
+  state.currentModule = "dashboard";
+  saveState();
+  // 关掉浮层顺手刷新定时任务卡的状态点（签到卡删除后，这里不再连带读积分文件）。
+  refreshSchedWarnings().then(() => renderSchedCard()).catch(() => {});
 }
+
+// 以「整页切换」方式打开的模块（与卡片浮层区分）
+// 这里是「浮层但整页」的那一类：只剩设置（其余三个已改原地切换，见 IN_PLACE_MODULES）。
+const PAGE_MODULES = new Set(["settings"]);
 
 function isModuleOpen() {
   return !!overlayEl && !overlayEl.hidden;
@@ -452,6 +523,8 @@ function openInPlace(id) {
   pageModuleId = id;
   state.currentModule = id;
   saveState();
+  // 模块级字号覆盖（设置 →「文字」里按模块设的倍率）
+  applyModuleScale(id);
 
   const grid = gridEl();
   if (grid) grid.hidden = true;
@@ -566,36 +639,38 @@ function cardShell(cfg) {
       ${resizeHandleHTML()}
     </section>`;
   }
-  // 电子木鱼：1 格宽，整卡可点（不设 data-open，避免点一下既敲又开浮层）。
-  // 用 <button> 而不是 <section>：天然可聚焦、支持 Enter/Space，无障碍不用额外写。
-  if (cfg.kind === "muyu") {
-    return `<button class="widget widget--muyu ${cls}" data-card="${cfg.id}" data-module="${mod}" aria-label="敲一下，功德 +1">
-      <div class="widget__title">
-        <span class="widget__icon">${icon}</span>
-        <span class="widget__name">${esc(cfg.title)}</span>
-        <span class="widget__extra" data-extra></span>
-      </div>
-      <div class="widget__body" data-body>${skeletonHTML()}</div>
-      ${removeBtnHTML()}
-      ${resizeHandleHTML()}
-    </button>`;
-  }
-  // 禅道：2×2 数字矩阵（四个数字横向排开，数字在左、标签在右）
-  if (cfg.kind === "ems") {
-    return `<section class="widget widget--ems ${cls}" data-card="${cfg.id}" data-module="${mod}">
+  // 卡片库扩充卡：卡内自带交互，**不打开任何模块**。
+  // ⛔ 2026-11-29 用户反馈：这些卡原来复用默认卡壳（右上角 ↗ + 点空白 openModule），
+  //    点一下就跳到「待办/笔记」等模块页，看着像"跳到另外一张卡片里"。
+  //    所以这里给独立卡壳：无展开键、section 上打 data-no-open（grid 的点击委托会跳过）。
+  if (cfg.kind === "extra") {
+    return `<section class="widget widget--multi widget--extra ${cls}" data-card="${cfg.id}" data-module="${mod}" data-no-open>
       <div class="widget__title">
         ${removeBtnHTML()}
         <span class="widget__icon">${icon}</span>
         <span class="widget__name">${esc(cfg.title)}</span>
         <span class="widget__extra" data-extra></span>
-        <button class="widget__open" data-open="${mod}" aria-label="打开${esc(cfg.title)}">${ICON_EXPAND}</button>
       </div>
       <div class="widget__body" data-body>${skeletonHTML()}</div>
       ${resizeHandleHTML()}
     </section>`;
   }
-  // 每日诗词：无浮层卡（跟签到卡同类）—— 标题栏只放刷新按钮（extra），无展开键。
-  // 点刷新换一句诗；点卡片本体不弹任何面板（卡片本体就是内容，无更多可看）。
+  // 四象分析：2×2 象限矩阵（重要/紧急两维），数据实时来自待办。
+  // 无展开键：这张卡不打开任何模块，点象限只在卡旁弹出该象限的任务清单。
+  if (cfg.kind === "quad") {
+    return `<section class="widget widget--ems ${cls}" data-card="${cfg.id}" data-module="${mod}">
+      <div class="widget__title">
+        ${removeBtnHTML()}
+        <span class="widget__icon">${icon}</span>
+        <span class="widget__name">${esc(cfg.title)}</span>
+        <span class="widget__extra" data-extra>来自待办</span>
+      </div>
+      <div class="widget__body" data-body>${skeletonHTML()}</div>
+      ${resizeHandleHTML()}
+    </section>`;
+  }
+  // 每日诗词 / 电台：无浮层卡 —— 标题栏只放刷新按钮（extra），无展开键。
+  // 卡片本体就是内容，点卡片不弹任何面板。
   if (cfg.kind === "poem") {
     return `<section class="widget widget--multi ${cls}" data-card="${cfg.id}" data-module="${mod}">
       <div class="widget__title">
@@ -786,6 +861,29 @@ let musicLyricShown = false;
 // 否则重建后 lyric 参数为 undefined 会把已显示的歌词又藏起来（每 250ms 一次的闪断）。
 let lastMusicLyric = null;
 
+// 音乐卡的两个标签：播放器 / 电台（YG 2026-11-26 要求电台并进来）
+let musicTab = "player";
+
+function musicTabHTML(pb) {
+  const live = pb.playing ? `<span class="w-pill w-pill--live">播放中</span>` : "";
+  return `<span class="pg-tabs" role="tablist">
+      <button class="pg-tab${musicTab === "player" ? " is-on" : ""}" data-mt="player" role="tab">播放器</button>
+      <button class="pg-tab${musicTab === "radio" ? " is-on" : ""}" data-mt="radio" role="tab">电台</button>
+    </span>${live}`;
+}
+
+function bindMusicTabs(extra, body) {
+  extra?.querySelectorAll("[data-mt]").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (musicTab === b.dataset.mt) return;
+      musicTab = b.dataset.mt;
+      if (body) { body.innerHTML = ""; delete body.dataset.radioMounted; }
+      renderMusicCard();
+    });
+  });
+}
+
 function renderMusicCard() {
   const el = cardEl("music");
   if (!el) return;
@@ -793,10 +891,26 @@ function renderMusicCard() {
   const extra = el.querySelector("[data-extra]");
   const pb = state.playback || {};
   const song = pb.song;
-  if (extra) extra.innerHTML = pb.playing ? `<span class="w-pill w-pill--live">播放中</span>` : "";
+  if (extra) extra.innerHTML = musicTabHTML(pb);
+  bindMusicTabs(extra, body);
+  if (musicTab === "radio") {
+    // 心跳每秒都会重画这张卡，电台列表不能跟着重建（会打断选节目、列表闪烁）。
+    // 已挂载就直接跳过，切标签时才由 bindMusicTabs 清空 dataset 强制重挂。
+    if (body.dataset.radioMounted === "1") return;
+    body.dataset.radioMounted = "1";
+    mountRadio(body);
+    return;
+  }
   if (!song) {
     musicLyricShown = false;
-    body.innerHTML = `<div class="wm-empty">${ICON_MUSIC}<span>去「在线音乐」挑一首</span></div>`;
+    body.innerHTML = `<div class="wm-empty">${ICON_MUSIC}<span>去「在线音乐」挑一首</span>
+      <button class="wm-lib-btn" data-wm-lib>＋ 曲库（NAS 音乐 / 音乐源）</button></div>`;
+    body.querySelector("[data-wm-lib]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openModule("music");
+      // 模块打开后自动切到曲库子视图（等渲染完成）
+      setTimeout(() => document.querySelector("#mc-lib")?.click(), 350);
+    });
     return;
   }
   const cur = pb.currentTime || 0;
@@ -1263,404 +1377,122 @@ function renderQuickCard() {
   });
 }
 
-// -------------------- 电子木鱼卡 --------------------
-// 「点击即 +1」的功德计数器：整张卡就是按钮，点一下木鱼敲一次、数字跳一下。
-//
-// 为什么把计数放在 state 而不是内存：
-//   关掉应用再打开，功德得还在 —— 否则每次启动归零，这功能就只剩个动画。
-//
-// 三个数字：
-//   total  累计功德（永不清零，除非用户点重置）
-//   today  今日功德（跨天自动归零，靠 date 字段判断）
-//   date   今日功德归属的日期（YYYY-MM-DD），跨天判定用
-//
-// 连击（combo）只放内存：它是「一口气敲多少下」的即时反馈，
-// 隔几秒就断，没有持久化的意义，写进 state.json 反而多一堆无用的磁盘写。
-const COMBO_WINDOW_MS = 900;   // 两下间隔小于这个值算连击
-const COMBO_KEEP_MS = 2200;    // 超过这么久没敲，连击归零
-let muyuCombo = 0;
-let muyuLastAt = 0;
-let muyuComboTimer = 0;
+// -------------------- 四象分析卡 --------------------
+// 原「电子木鱼」卡整体移除（YG 2026-11-26 指定），原「禅道」卡改为四象分析：
+// 数据来自待办（state.tasks），两维自动推导，不要求用户额外打标 ——
+//   重要 = 优先级 P1 / P2（P3 及无优先级算不重要）
+//   紧急 = 有截止日，且已逾期或 3 天内到期（无截止日算不紧急）
+// 象限归属按 Eisenhower 矩阵；已完成任务不参与统计。
+const QUAD_URGENT_DAYS = 3;
 
-function ensureMuyu() {
-  if (!state.muyu || typeof state.muyu !== "object" || Array.isArray(state.muyu)) {
-    state.muyu = { total: 0, today: 0, date: "" };
+function quadBuckets() {
+  const all = (state.tasks || []).filter((t) => t && !t.done && t.status !== "done");
+  const now = new Date();
+  const urgentOf = (t) => {
+    if (!t.due) return false;
+    const d = new Date(t.due + "T23:59:59");
+    if (isNaN(d)) return false;
+    const days = (d - now) / 86400000;
+    return days < QUAD_URGENT_DAYS; // 逾期为负，也算紧急
+  };
+  const importantOf = (t) => t.priority === "P0" || t.priority === "P1";
+  const b = { qi: [], qii: [], qiii: [], qiv: [] };
+  for (const t of all) {
+    const imp = importantOf(t), urg = urgentOf(t);
+    if (imp && urg) b.qi.push(t);        // 紧急且重要
+    else if (imp) b.qii.push(t);         // 重要不紧急
+    else if (urg) b.qiii.push(t);        // 紧急不重要
+    else b.qiv.push(t);                  // 不重要不紧急
   }
-  const m = state.muyu;
-  if (typeof m.total !== "number" || !isFinite(m.total) || m.total < 0) m.total = 0;
-  if (typeof m.today !== "number" || !isFinite(m.today) || m.today < 0) m.today = 0;
-  if (typeof m.date !== "string") m.date = "";
-  return m;
+  return b;
 }
 
-/// 跨天归零：只在读取/敲击时调用，不靠定时器（应用没开的时候不该有定时器在跑）。
-function muyuRollDay(m) {
-  const today = ymd();
-  if (m.date !== today) {
-    m.date = today;
-    m.today = 0;
-  }
-}
-
-function renderMuyuCard() {
-  const el = cardEl("muyu");
+function renderQuadCard() {
+  const el = cardEl("quad");
   if (!el) return;
   const body = el.querySelector("[data-body]");
-  const extra = el.querySelector("[data-extra]");
-  const m = ensureMuyu();
-  muyuRollDay(m);
-  if (extra) extra.textContent = m.today ? `今日 ${m.today}` : "";
-  body.innerHTML = `<div class="my-wrap">
-    <span class="my-bell">${ICON_MUYU_BIG}</span>
-    <span class="my-num" data-my-num>${m.total}</span>
-    <span class="my-cap" data-my-cap>${muyuCombo >= 2 ? `连击 ×${muyuCombo}` : ""}</span>
+  if (!body) return;
+  const b = quadBuckets();
+  const cell = (n, label, cls, key) => `
+    <div class="quad-cell ${cls}${n ? " quad-cell--hot" : ""}" data-quad="${key}" role="button" tabindex="0"
+         aria-label="${label} ${n} 条，点击查看清单">
+      <span class="quad-num">${n}</span><span class="quad-label">${label}</span>
+    </div>`;
+  body.innerHTML = `<div class="quad-wrap">
+    ${cell(b.qi.length, "紧急且重要", "quad--qi", "qi")}
+    ${cell(b.qii.length, "重要不紧急", "quad--qii", "qii")}
+    ${cell(b.qiii.length, "紧急不重要", "quad--qiii", "qiii")}
+    ${cell(b.qiv.length, "不重要不紧急", "quad--qiv", "qiv")}
   </div>`;
+  // 点象限 = 就地展开这一象限的任务清单（不跳转任何模块）
+  body.querySelectorAll("[data-quad]").forEach((c) => {
+    const open = (e) => { e.preventDefault(); e.stopPropagation(); toggleQuadPop(c, b[c.dataset.quad] || []); };
+    c.addEventListener("click", open);
+    c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+  });
 }
 
-/// 敲一下。只改数字和连击文案，不整卡 innerHTML ——
-/// 那样会打断正在播的缩放动画（动画在 .my-bell 上，重建会把元素换掉）。
-function muyuHit() {
-  const el = cardEl("muyu");
-  if (!el) return;
-  const m = ensureMuyu();
-  muyuRollDay(m);
+// -------------------- 四象象限明细浮层 --------------------
+// 轻量：一个挂到 body 的小面板（卡只有 2 格宽，塞不下清单；用浮层也不离开当前屏）。
+// 内容只读 —— 要改任务去待办卡/待办模块，这里不重复一套编辑入口。
+let quadPopEl = null;
+let quadPopAnchor = null;
 
-  const now = Date.now();
-  muyuCombo = now - muyuLastAt <= COMBO_WINDOW_MS ? muyuCombo + 1 : 1;
-  muyuLastAt = now;
-  m.total += 1;
-  m.today += 1;
-  saveState();
+function closeQuadPop() {
+  if (quadPopEl) { quadPopEl.remove(); quadPopEl = null; }
+  quadPopAnchor = null;
+  document.removeEventListener("click", onQuadDocClick, true);
+  document.removeEventListener("keydown", onQuadKey, true);
+}
+function onQuadDocClick(e) {
+  if (quadPopEl && !quadPopEl.contains(e.target) && e.target !== quadPopAnchor && !quadPopAnchor?.contains(e.target)) closeQuadPop();
+}
+function onQuadKey(e) { if (e.key === "Escape") closeQuadPop(); }
 
-  // 数字与今日数
-  const num = el.querySelector("[data-my-num]");
-  if (num) num.textContent = m.total;
-  const extra = el.querySelector("[data-extra]");
-  if (extra) extra.textContent = `今日 ${m.today}`;
-  const cap = el.querySelector("[data-my-cap]");
-  if (cap) cap.textContent = muyuCombo >= 2 ? `连击 ×${muyuCombo}` : "";
+const QUAD_LABEL = { qi: "紧急且重要", qii: "重要不紧急", qiii: "紧急不重要", qiv: "不重要不紧急" };
 
-  // 敲击动画：先摘掉再加回，强制重启动画（连续快速点击也能每次都播）
-  const bell = el.querySelector(".my-bell");
-  if (bell) {
-    bell.classList.remove("is-hit");
-    void bell.offsetWidth;
-    bell.classList.add("is-hit");
-  }
-  // 连击归零：这段时间内没再敲就收起连击文案（正常态不显示任何文字）
-  clearTimeout(muyuComboTimer);
-  muyuComboTimer = setTimeout(() => {
-    muyuCombo = 0;
-    const c = el.querySelector("[data-my-cap]");
-    if (c) c.textContent = "";
-    const b = el.querySelector(".my-bell");
-    if (b) b.classList.remove("is-hit");
-  }, COMBO_KEEP_MS);
+function quadDueText(t) {
+  if (!t.due) return "无截止日";
+  const d = new Date(t.due + "T23:59:59");
+  if (isNaN(d)) return "无截止日";
+  const days = Math.ceil((d - new Date()) / 86400000);
+  if (days < 0) return `逾期 ${-days} 天`;
+  if (days === 0) return "今天到期";
+  return `${days} 天后到期`;
 }
 
-// -------------------- 签到积分卡 --------------------
-// 数据源：签到脚本写的结果文件（路径唯一真相在 config.js 的 CHECKIN_RESULT_DIR）。
-//   last_result.json       → WorkBuddy（腾讯 CodeBuddy）
-//   trae_last_result.json  → Trae CN
-//
-// ⛔ 两个平台的字段语义**不一样**，不能拿同名字段硬凑：
-//   WorkBuddy：remaining = 钱包可用余额（要显示的就是它）
-//              credits   = 本次签到得到的积分（"签到成功 +100 积分" 里的 100）
-//   Trae：      credits   = 可用积分余额（detail 文案就是「签到成功，可用积分 3690.2」）
-//   拿 WorkBuddy 的 credits 当余额会显示成 +100，看着像余额归零。
-//
-// 文件缺失 / 没签到过 / 浏览器 dev 态（invoke 返回 undefined）一律降级成「—」，
-// 绝不抛异常 —— 这张卡不能因为读不到文件就把整个网格拖垮。
-const CREDITS_TTL = 60 * 1000;
-const creditsCache = { at: 0, wb: null, trae: null, qoder: null };
-let creditsLoading = false;
-
-// 实时查询用的 checkin 实例（与签到卡各建一个，互不干扰）。
-// 只在用户点刷新时用：balanceOnly/statusOnly 都是**只读**接口，不领取积分、不签到。
-const liveCheckin = createCheckin({
-  crypto: globalThis.crypto,
-  httpPost: (url, body, headers) => invoke("http_post", { url, body, headers }),
-  httpGet: (url, headers) => invoke("http_get", { url, headers }),
-  collectState: (kind) => invoke("collect_checkin_state", { kind }),
-  wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-  now: () => Date.now(),
-});
-
-const creditsDir = () => {
-  const d = state.ai?.checkin?.resultDir;
-  return typeof d === "string" && d.trim() ? d.trim() : CHECKIN_RESULT_DIR;
-};
-
-// 余额格式化：整数不带小数点，小数最多留 1 位（3690.2 而不是 3690.20）
-function fmtCredit(n) {
-  if (n == null || !Number.isFinite(Number(n))) return "—";
-  const v = Number(n);
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+function toggleQuadPop(cell, list) {
+  if (quadPopEl && quadPopAnchor === cell) { closeQuadPop(); return; }
+  closeQuadPop();
+  const key = cell.dataset.quad;
+  quadPopAnchor = cell;
+  const rows = list.length
+    ? list.slice(0, 12).map((t) => `<div class="qp-row">
+        <span class="qp-pri qp-pri--${esc((t.priority || "P2").toLowerCase())}">${esc(t.priority || "P2")}</span>
+        <span class="qp-title">${esc(t.title || "(无标题)")}</span>
+        <span class="qp-due">${esc(quadDueText(t))}</span>
+      </div>`).join("")
+    : `<div class="qp-empty">这个象限现在没有任务</div>`;
+  const more = list.length > 12 ? `<div class="qp-more">还有 ${list.length - 12} 条，去待办卡看全部</div>` : "";
+  quadPopEl = document.createElement("div");
+  quadPopEl.className = "quad-pop";
+  quadPopEl.innerHTML = `
+    <div class="qp-head">${esc(QUAD_LABEL[key] || "")}<span class="qp-count">${list.length}</span></div>
+    <div class="qp-list">${rows}</div>
+    ${more}
+    <div class="qp-foot">数据来自待办事项 · 重要＝优先级 P0/P1，紧急＝3 天内到期或已逾期</div>`;
+  document.body.appendChild(quadPopEl);
+  placeFixedBelow(quadPopEl, cell, { gap: 6 });
+  // 延迟一帧挂关闭监听：否则本次点击立刻被 capture 阶段判成「点了外面」
+  setTimeout(() => {
+    document.addEventListener("click", onQuadDocClick, true);
+    document.addEventListener("keydown", onQuadKey, true);
+  }, 0);
 }
 
-// 解析单个结果文件。kind 决定「哪个字段是余额」以及 Trae 只认 CN 账号。
-// ⛔ Qoder 结构跟另两家完全不同：单对象（无 results 数组）、时间用 date（仅日期）、
-//    成功判定用 verdict==="claimed"。余额字段 balance（累计 credits，签到脚本查
-//    /sash/api/v2/me/usage 写的）优先；旧文件没有 balance 时回落 amount（本次所得）。
-function parseCreditFile(text, kind) {
-  if (typeof text !== "string" || !text.trim()) return null;
-  let j;
-  try { j = JSON.parse(text); } catch (e) { return null; }
-  // Qoder：单对象 {verdict, detail, date, amount[, balance, quota_total, quota_used]}
-  if (kind === "qoder") {
-    if (!j || typeof j !== "object") return null;
-    const bal = Number(j.balance);
-    const amt = Number(j.amount);
-    // 余额：新脚本写的 balance（累计 credits）优先，没有才用 amount（本次所得）兜底
-    const balance = Number.isFinite(bal) ? bal : (Number.isFinite(amt) ? amt : null);
-    // 本次所得：只有 amount>0 才算「新领到」，幂等已领（amount=0）不算 earned
-    const earned = Number.isFinite(amt) && amt > 0 ? amt : null;
-    // date 形如 "2026-11-18"，按当天 00:00 解析成时间戳做跨天判定。
-    // ⛔ verdict 有两种成功态：claimed（本轮新领）和 done（本窗口已领过/幂等），都算今日已签。
-    const t = j.date ? Date.parse(j.date) : NaN;
-    const time = Number.isFinite(t) ? t : 0;
-    const v = String(j.verdict);
-    const signedToday = (v === "claimed" || v === "done") && !!time && ymd(new Date(time)) === ymd();
-    return {
-      balance,
-      earned,
-      signedToday,
-      time,
-      detail: String(j.detail || ""),
-    };
-  }
-  const all = Array.isArray(j?.results) ? j.results : [];
-  const list = kind === "trae"
-    // Trae 结果文件里可能混着国际版账号，只取 Trae CN（与 ai.js 的 isTraeCnAccount 同口径）
-    ? all.filter((r) => {
-        const n = String((r && r.account) || "").replace(/\s+/g, " ").trim().toLowerCase();
-        return n === "trae cn" || n === "";
-      })
-    : all;
-  if (!list.length) return null;
-
-  const t = j.time ? Date.parse(j.time) : NaN;
-  const time = Number.isFinite(t) ? t : 0;
-  // ⛔ 跨天闸门：结果文件是「取数那一刻的快照」，不是持续状态。
-  // 只认 status 成功会让昨天的文件今天还写着「今日已签」（ai.js 的 gateToday 防的就是这个）。
-  // 判定 = 状态成功 **且** 快照时间落在今天；余额照常显示（那是上次已知值）。
-  const okStatus = list.some((r) => r.status === "success" || r.status === "already_claimed");
-  const signedToday = okStatus && !!time && ymd(new Date(time)) === ymd();
-  // 余额：WorkBuddy 只认 remaining（credits 是本次所得，不是余额）；Trae 认 credits
-  let balance = null;
-  let earned = null;
-  for (const r of list) {
-    const raw = kind === "workbuddy"
-      ? (r.remaining != null ? r.remaining : null)
-      : (r.credits != null ? r.credits : null);
-    const v = raw == null ? null : Number(raw);
-    if (v != null && Number.isFinite(v)) balance = (balance || 0) + v;
-    if (kind === "workbuddy" && r.credits != null) {
-      const e = Number(r.credits);
-      if (Number.isFinite(e)) earned = (earned || 0) + e;
-    }
-  }
-  return {
-    balance,
-    earned,
-    signedToday,
-    time,
-    detail: String(list[0]?.detail || ""),
-  };
-}
-
-// 从 state.ai.checkin 取「面板里签到/查询得到的实时结果」。
-// ⛔ 为什么必须优先用它：last_result.json 是**外部签到脚本**写的，只有脚本跑过才更新；
-//    面板里的「立即签到 / 重新查询」走的是实时接口（ai-checkin.js），结果只进内存 + state，
-//    从不写回那个文件。所以只看文件的话，点刷新永远读到早上那份旧快照 —— 用户报的就是这个。
-// 面板结果里 credits/remaining 的语义按平台分别取（同 parseCreditFile 的口径）。
-function creditsFromState(kind) {
-  const c = state.ai?.checkin?.[kind];
-  const accs = Array.isArray(c?.accounts) ? c.accounts : [];
-  if (!accs.length) return null;
-  const at = Number(c.lastRun) || 0;
-  const signedToday = !!at && ymd(new Date(at)) === ymd() &&
-    accs.some((r) => r.signedToday === true);
-  let balance = null;
-  let earned = null;
-  for (const r of accs) {
-    // WorkBuddy：remaining 才是余额；Trae：credits 就是余额
-    const raw = kind === "workbuddy"
-      ? (r.remaining != null ? r.remaining : (r.credits != null ? r.credits : null))
-      : (r.credits != null ? r.credits : null);
-    const v = raw == null ? null : Number(raw);
-    if (v != null && Number.isFinite(v)) balance = (balance || 0) + v;
-    if (kind === "workbuddy" && r.earned != null) {
-      const e = Number(r.earned);
-      if (Number.isFinite(e)) earned = (earned || 0) + e;
-    }
-  }
-  if (balance == null) return null;
-  return {
-    balance,
-    earned,
-    signedToday,
-    time: at,
-    detail: String(accs[0]?.detail || ""),
-    from: "state",   // 标记来源：面板实时
-  };
-}
-
-// 两份数据取「更新时间更晚」的那份。面板实时结果通常比磁盘快照新。
-function newer(a, b) {
-  if (!a) return b;
-  if (!b) return a;
-  return (b.time || 0) > (a.time || 0) ? b : a;
-}
-
-async function loadCredits(force = false) {
-  // ⛔ 提前返回也不能吞掉「定时任务卡状态同步」：签到卡刷新按钮和关闭浮层都会带 force，
-  //    而积分卡可能正好在加载中（creditsLoading）。这时积分由在飞的那次负责，
-  //    但 sched 卡的状态必须照刷 —— 它是独立数据源，跟积分加载状态无关。
-  if (creditsLoading) {
-    if (force) refreshSchedWarnings().then(() => renderSchedCard()).catch(() => {});
-    return;
-  }
-  if (!force && Date.now() - creditsCache.at < CREDITS_TTL) return;
-  creditsLoading = true;
-  // 先把按钮切到「读取中」，让用户知道点了有反应（实时查询要发网络请求，可能几百毫秒）
-  renderCreditsCard();
-  try {
-    const dir = creditsDir();
-    const [wbRes, traeRes, qoderRes] = await Promise.allSettled([
-      invoke("read_text_file", { path: dir + "\\last_result.json" }),
-      invoke("read_text_file", { path: dir + "\\trae_last_result.json" }),
-      invoke("read_text_file", { path: dir + "\\qoder_last_result.json" }),
-    ]);
-    const wbFile = wbRes.status === "fulfilled" ? parseCreditFile(wbRes.value, "workbuddy") : null;
-    const traeFile = traeRes.status === "fulfilled" ? parseCreditFile(traeRes.value, "trae") : null;
-    const qoderFile = qoderRes.status === "fulfilled" ? parseCreditFile(qoderRes.value, "qoder") : null;
-    // 面板实时结果 vs 磁盘快照：谁新用谁。两边都没有就留 null（卡片走空状态）
-    creditsCache.wb = newer(creditsFromState("workbuddy"), wbFile);
-    creditsCache.trae = newer(creditsFromState("trae"), traeFile);
-    // Qoder 只有外部脚本写的快照（无实时接口），直接用文件结果
-    creditsCache.qoder = qoderFile;
-
-    // 用户主动点刷新 → 再发一次实时查询（只读接口，不签到）。
-    // ⛔ 这一步是关键：只重读文件的话，文件是外部脚本写的，不跑脚本就永远是旧快照。
-    if (force) {
-      const [wbLive, traeLive] = await Promise.allSettled([
-        liveCheckin.statusOnly("workbuddy"),
-        liveCheckin.balanceOnly("trae"),
-      ]);
-      const wbNow = wbLive.status === "fulfilled" ? creditsFromLive(wbLive.value, "workbuddy") : null;
-      const traeNow = traeLive.status === "fulfilled" ? creditsFromLive(traeLive.value, "trae") : null;
-      if (wbNow) {
-        creditsCache.wb = wbNow;
-        // 同步回 state，面板打开时也能看到这次刷新的结果
-        state.ai.checkin.workbuddy.accounts = wbLive.value;
-        state.ai.checkin.workbuddy.lastRun = Date.now();
-      }
-      if (traeNow) {
-        creditsCache.trae = traeNow;
-        state.ai.checkin.trae.accounts = traeLive.value;
-        state.ai.checkin.trae.lastRun = Date.now();
-      }
-      if (wbNow || traeNow) saveState();
-    }
-  } catch (e) {
-    creditsCache.wb = null;
-    creditsCache.trae = null;
-    creditsCache.qoder = null;
-  } finally {
-    creditsCache.at = Date.now();
-    creditsLoading = false;
-  }
-  renderCreditsCard();
-  // ⛔ 签到卡的「刷新」按钮只走 loadCredits(true)，不经过 closeModule ——
-  //    签到脚本本身就是一个定时任务，签到成功后它的今日状态（heat.last）也会变，
-  //    定时任务卡必须跟着更新，否则用户签完回来看到状态点还是旧的。
-  //    force=true 才拉：心跳里的 loadCredits() 是节流调用，不该每次都多打两个 IPC。
-  if (force) refreshSchedWarnings().then(() => renderSchedCard()).catch(() => {});
-}
-
-// 把实时查询返回的账号数组转成卡片用的结构（口径同 creditsFromState）
-function creditsFromLive(list, kind) {
-  if (!Array.isArray(list) || !list.length) return null;
-  let balance = null;
-  let earned = null;
-  let signed = false;
-  for (const r of list) {
-    const raw = kind === "workbuddy"
-      ? (r.remaining != null ? r.remaining : (r.credits != null ? r.credits : null))
-      : (r.credits != null ? r.credits : null);
-    const v = raw == null ? null : Number(raw);
-    if (v != null && Number.isFinite(v)) balance = (balance || 0) + v;
-    if (kind === "workbuddy" && r.earned != null) {
-      const e = Number(r.earned);
-      if (Number.isFinite(e)) earned = (earned || 0) + e;
-    }
-    if (r.signedToday === true) signed = true;
-  }
-  if (balance == null) return null;
-  return {
-    balance,
-    earned,
-    signedToday: signed,
-    time: Date.now(),
-    detail: String(list[0]?.detail || ""),
-    from: "live",   // 标记来源：实时接口
-  };
-}
-
-// 单栏：平台名（带状态点）→ 余额大字 → 状态备注，纵向三段。
-// 左右并排两栏，中间由 CSS 画分割线（不用额外元素）。
-function creditsCol(title, item) {
-  const note = !item
-    ? "未签到"
-    : item.signedToday
-      ? (item.earned != null && item.earned > 0 ? `今日 +${fmtCredit(item.earned)}` : "今日已签")
-      : (item.time ? `${new Date(item.time).getMonth() + 1}/${new Date(item.time).getDate()} 记录` : "未签到");
-  const val = item && item.balance != null ? fmtCredit(item.balance) : "—";
-  const cls = !item ? " is-empty" : (item.signedToday ? " is-signed" : "");
-  const tip = item
-    ? `${title}：${val} 积分\n${item.detail || note}${item.time ? `\n更新于 ${hhmm(new Date(item.time))}` : ""}`
-    : `${title}：还没有签到记录`;
-  return `<div class="cr-col${cls}" aria-label="${esc(tip.replace(/\n/g, " "))}">
-    <div class="cr-head">
-      <span class="cr-dot${item && item.signedToday ? " is-on" : ""}"></span>
-      <span class="cr-name">${esc(title)}</span>
-    </div>
-    <div class="cr-val">${esc(val)}</div>
-    <div class="cr-note">${esc(note)}</div>
-  </div>`;
-}
-
-function renderCreditsCard() {
-  const el = cardEl("credits");
-  if (!el) return;
-  const body = el.querySelector("[data-body]");
-  const extra = el.querySelector("[data-extra]");
-  const c = creditsCache;
-  // 右上角：读取时间 + 刷新按钮。签到是外部脚本写的文件，卡片不会自己知道文件变了，
-  // 所以必须给一个手动入口 —— 否则只能等 60s TTL 过期，或者去 AI 面板里签到回来再看。
-  if (extra) {
-    extra.innerHTML = `<button class="cr-refresh${creditsLoading ? " is-busy" : ""}" data-credits-refresh aria-label="重新读取签到结果（签到后点这里）">${
-      ICON_REFRESH
-    }<span class="cr-refresh-label">${creditsLoading ? "读取中" : (c.at ? esc(hhmm(new Date(c.at))) : "刷新")}</span></button>`;
-    const btn = extra.querySelector("[data-credits-refresh]");
-    if (btn) {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        loadCredits(true);
-      });
-    }
-  }
-  if (!c.wb && !c.trae && !c.qoder) {
-    body.innerHTML = emptyHTML("还没有签到记录，点「展开」去签到");
-    return;
-  }
-  body.innerHTML = `<div class="cr-grid">
-    ${creditsCol("WorkBuddy", c.wb)}
-    ${creditsCol("Trae", c.trae)}
-    ${creditsCol("Qoder", c.qoder)}
-  </div>`;
-}
+// 签到积分卡已整体移除（YG 2026-11-26：能力做不实、弹窗扰人）。
+// 原实现读签到脚本写的 last_result.json / trae / qoder 快照，网页版读不到就弹「签到积分是什么」，
+// 而且 closeModule 也会触发重读 → 关浮层/切窗口都弹窗。用户要求删掉，不要再加回来。
 
 // -------------------- 灵感碎片：星空卡 --------------------
 // 「一颗灵感一颗星」，但不是排成格子 —— 是撒在天上的星芒：
@@ -1800,6 +1632,54 @@ function renderEmsCard() {
   body.innerHTML = `<div class="we-grid">${cells}</div>`;
 }
 
+// -------------------- 基金管家小卡：迷你走势图 --------------------
+// YG 2026-11-29：这张卡本来就不大，但要能看到图表。数据源与基金模块共用
+// 上证指数近 30 日收盘（30 分钟缓存），A 股习惯：涨红跌绿。
+function renderFundCard() {
+  const el = cardEl("fund");
+  const body = el?.querySelector("[data-body]");
+  if (!body) return;
+  const extra = el.querySelector("[data-extra]");
+  fetchFundCardSeries().then((list) => {
+    const bars = (list || []).filter((p) =>
+      Number.isFinite(p.open) && Number.isFinite(p.close) && Number.isFinite(p.high) && Number.isFinite(p.low));
+    if (bars.length < 2) throw new Error("数据不足");
+    // 真正的 K 线蜡烛图：影线 = 最高~最低，实体 = 开盘~收盘；A股习惯涨红跌绿。
+    const hi = Math.max(...bars.map((p) => p.high));
+    const lo = Math.min(...bars.map((p) => p.low));
+    const range = hi - lo || 1;
+    const W = 264, H = 88, padY = 3;
+    const y = (v) => padY + (1 - (v - lo) / range) * (H - 2 * padY);
+    const step = W / bars.length;
+    const bw = Math.max(1.6, Math.min(5, step * 0.62));
+    const upColor = "rgb(var(--danger-rgb))", downColor = "rgb(var(--green-rgb))";
+    const candles = bars.map((p, i) => {
+      const cx = step * (i + 0.5);
+      const rising = p.close >= p.open;
+      const c = rising ? upColor : downColor;
+      const top = y(Math.max(p.open, p.close));
+      const bottom = y(Math.min(p.open, p.close));
+      return `<line x1="${cx.toFixed(1)}" y1="${y(p.high).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${y(p.low).toFixed(1)}" stroke="${c}" stroke-width="1"/>`
+        + `<rect x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.2, bottom - top).toFixed(1)}" fill="${rising ? c : "var(--bg-panel)"}" stroke="${c}" stroke-width="1"/>`;
+    }).join("");
+    const first = bars[0].open, last = bars[bars.length - 1].close;
+    const pct = ((last - first) / first) * 100;
+    const up = pct >= 0;
+    const color = up ? upColor : downColor;
+    body.innerHTML = `<div class="fund-mini">
+      <div class="fund-mini-top"><b>${last.toFixed(2)}</b><span style="color:${color}">${up ? "+" : ""}${pct.toFixed(2)}%</span></div>
+      <svg class="fund-mini-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="上证指数近30日K线">
+        ${candles}
+      </svg>
+      <div class="fund-mini-foot">上证指数 · 近30日 K线</div>
+    </div>`;
+    if (extra) extra.textContent = `${up ? "+" : ""}${pct.toFixed(2)}%`;
+  }).catch(() => {
+    body.innerHTML = `<div class="w-empty">走势图暂不可用 · 点卡片查看基金管家</div>`;
+    if (extra) extra.textContent = "";
+  });
+}
+
 // -------------------- 小卡徽标 --------------------
 // 小卡徽标：待办剩余数等
 // 注：原来挂在 worklog 小卡上的徽标随工作记录面板一起移除（那张卡已不存在）。
@@ -1819,11 +1699,13 @@ function renderAllCards() {
   renderMusicCard();
   renderSchedCard();
   renderQuickCard();
-  renderMuyuCard();
-  renderCreditsCard();
+  renderQuadCard();
   renderIdeasCard();
-  renderEmsCard();
   renderPoemCard(cardEl("poem"));
+  renderPoisonCard(cardEl("poison"));
+  renderFundCard();
+  renderProjectCards();
+  EXTRA_IDS.forEach(renderExtraCard);
   renderBadges();
 }
 
@@ -2109,6 +1991,14 @@ function renderPeriphPop() {
   const list = document.getElementById("periph-pop-list");
   const hint = document.getElementById("periph-pop-hint");
   if (!list) return;
+
+  // 网页版：外设枚举是 Rust 能力（读 HID/音频端点），浏览器沙箱拿不到。
+  // 一旦没数据且不在 Tauri 环境，如实标注"检测不到 ≠ 没连接"，不误导用户以为键鼠坏了。
+  if (!periphData && !window.__TAURI__) {
+    if (hint) hint.textContent = "网页版 · 系统外设检测不可用";
+    list.innerHTML = `<div class="periph-empty" style="padding:18px;line-height:1.8">网页版无法枚举系统外设（浏览器安全沙箱限制，需桌面版）。<br/>你的鼠标、键盘、蓝牙音响等设备实际连接正常，此显示与真实状态无关。游戏手柄、移动硬盘同理。</div>`;
+    return;
+  }
 
   const data = periphData || {};
   const audio = Array.isArray(data.audio) ? data.audio : [];
@@ -2489,9 +2379,17 @@ function allPossibleCards() {
   const covered = new Set(CARDS.filter((c) => (c.space || "work") === s).map((c) => c.module));
   const otherSpace = new Set(CARDS.filter((c) => (c.space || "work") !== s).map((c) => c.module));
   for (const m of MODULES) {
-    if (seen.has(m.id) || covered.has(m.id) || TASKBAR_ONLY.has(m.id) || otherSpace.has(m.id)) continue;
+    if (seen.has(m.id) || covered.has(m.id) || TASKBAR_ONLY.has(m.id) || otherSpace.has(m.id) || EXTRA_IDS.includes(m.id)) continue;
     seen.add(m.id);
     list.push({ id: m.id, module: m.id, title: m.title, icon: m.icon, hidden: hidden.has(m.id) });
+  }
+  // 卡片库扩充卡：加入当前桌面的 extra 卡；未添加过的标 hidden=true（面板显示「＋添加」）
+  const addedOptional = new Set(spaceCfg().optionalAdded);
+  for (const c of EXTRA_CARDS) {
+    if (c.space !== s || seen.has(c.id)) continue;
+    seen.add(c.id);
+    const isShown = addedOptional.has(c.id) && !hidden.has(c.id);
+    list.push({ id: c.id, module: c.module, title: c.title, icon: c.icon, hidden: !isShown });
   }
   return list;
 }
@@ -2504,6 +2402,8 @@ function rebuildGrid() {
   // ⛔ 只移除卡片、保留 .widget-grid__guides（编辑态参考线）—— 原来 innerHTML="" 会把
   //    参考线一起抹掉，之后进编辑态就没有参考线了。双桌面切换高频重建，必须修。
   grid.querySelectorAll(".widget").forEach((el) => el.remove());
+  // 给 CSS 一个当前桌面的标记：生活桌只有一行，不能让 1fr 把卡片拉到半屏高。
+  grid.dataset.space = curSpace();
   grid.insertAdjacentHTML("beforeend", cardList().map(cardShell).join(""));
   applyCardSizes(grid);
   applyCardOrder(grid);
@@ -2517,6 +2417,9 @@ function removeCard(id) {
   if (!id) return;
   const cfg = spaceCfg();
   if (!cfg.hidden.includes(id)) cfg.hidden.push(id);
+  // extra 卡移除 = 从 optionalAdded 摘掉，卡片库重新显示「＋添加」
+  const oi = cfg.optionalAdded.indexOf(id);
+  if (oi >= 0) cfg.optionalAdded.splice(oi, 1);
   saveStateNow(); // ⛔ 布局改动立即落盘：防抖 300ms 内关应用会丢
   rebuildGrid();
   refreshCardLibrary();
@@ -2524,11 +2427,13 @@ function removeCard(id) {
 }
 
 // 加回一张卡：从当前桌面的 hidden 移除 → 落盘 → 重建网格 → 卡片库刷新。
+// extra 卡（卡片库新增）：记进 optionalAdded，默认不在网格上，用户点了才铺。
 export function addCard(id) {
   if (!id) return;
   const cfg = spaceCfg();
   const i = cfg.hidden.indexOf(id);
   if (i >= 0) cfg.hidden.splice(i, 1);
+  if (EXTRA_IDS.includes(id) && !cfg.optionalAdded.includes(id)) cfg.optionalAdded.push(id);
   saveStateNow(); // ⛔ 布局改动立即落盘：防抖 300ms 内关应用会丢
   rebuildGrid();
   refreshCardLibrary();
@@ -2760,6 +2665,38 @@ function initCardDrag(grid) {
   });
 }
 
+// 编辑态方向键：把卡片按网格坐标移动一格（col/row 各 ±1）。
+// 与拖拽同一套规则：落到空格直接移过去（其它卡不动）；落到别的卡且尺寸相同才互换；
+// 尺寸不同或越界则不动。移动后立刻落盘 pos，重启不丢。
+function moveCardBy(card, dCol, dRow) {
+  const grid = card?.parentElement;
+  if (!grid) return;
+  const col = parseInt(card.style.gridColumn, 10) || 1;
+  const row = parseInt(card.style.gridRow, 10) || 1;
+  const span = Number(card.dataset.span) || 1;
+  const rowSpan = Number(card.dataset.row) || 1;
+  const nc = col + dCol, nr = row + dRow;
+  // 左/上边界，以及右边界（列数上限）；下边界不设（允许往下扩行）
+  if (nc < 1 || nr < 1 || nc + span - 1 > SPAN_MAX) return;
+  // 找目标区域压到的卡
+  const over = Array.from(grid.querySelectorAll(".widget")).find((c) => {
+    if (c === card) return false;
+    const cc = parseInt(c.style.gridColumn, 10) || 1, cr = parseInt(c.style.gridRow, 10) || 1;
+    const cs = Number(c.dataset.span) || 1, crs = Number(c.dataset.row) || 1;
+    return nc < cc + cs && nc + span > cc && nr < cr + crs && nr + rowSpan > cr;
+  });
+  if (!over) {
+    card.style.gridColumn = `${nc} / span ${span}`;
+    card.style.gridRow = `${nr} / span ${rowSpan}`;
+  } else {
+    const os = Number(over.dataset.span) || 1, ors = Number(over.dataset.row) || 1;
+    // 尺寸不同时不做交换：否则大卡挤进小卡位会溢出压邻卡
+    if (os !== span || ors !== rowSpan) return;
+    swapGridPos(card, over);
+  }
+  persistCardOrder(grid);
+}
+
 function persistCardOrder(grid) {
   const cfg = spaceCfg();
   const cards = Array.from(grid.querySelectorAll(".widget"));
@@ -2894,12 +2831,15 @@ function repaintCard(id) {
     case "music": renderMusicCard(); break;
     case "sched": renderSchedCard(); break;
     case "quick": renderQuickCard(); break;
-    case "muyu": renderMuyuCard(); break;
-    case "credits": renderCreditsCard(); break;
+    case "quad": renderQuadCard(); break;
     case "ideabox": renderIdeasCard(); break;
-    case "ems": renderEmsCard(); break;
     case "poem": renderPoemCard(cardEl("poem")); break;
-    default: break;
+    case "poison": renderPoisonCard(cardEl("poison")); break;
+    case "fund": renderFundCard(); break;
+    case "project": case "projectDocs": case "projectProgress": renderProjectCards(); break;
+    default:
+      if (EXTRA_IDS.includes(id)) renderExtraCard(id);
+      break;
   }
 }
 
@@ -2973,6 +2913,8 @@ export function initWorkspace() {
 
   const grid = gridEl();
   if (grid) {
+    // 给 CSS 标记当前桌面（生活桌只有一行、工作桌四行，行高策略不同）
+    grid.dataset.space = curSpace();
     grid.insertAdjacentHTML("beforeend", cardList().map(cardShell).join(""));
     // 编辑态：点卡片左下角 ✕（data-card-remove）移除这张卡。放最前，避免冒泡触发其它行为。
     grid.addEventListener("click", (e) => {
@@ -2982,19 +2924,56 @@ export function initWorkspace() {
         e.stopPropagation();
         const card = rm.closest(".widget");
         if (card) removeCard(card.dataset.card);
+        return;
+      }
+      // 尺寸条：点 −/+ 直接改宽/高，用户自己掌控，不必拖右下角
+      const step = e.target.closest("[data-size-step]");
+      if (step) {
+        e.stopPropagation();
+        const card = step.closest(".widget");
+        if (!card) return;
+        const dim = step.dataset.sizeDim; // span | row
+        const delta = Number(step.dataset.sizeStep);
+        const max = dim === "span" ? SPAN_MAX : ROW_MAX;
+        let span = Number(card.dataset.span) || 1;
+        let row = Number(card.dataset.row) || 1;
+        const cur = dim === "span" ? span : row;
+        const next = Math.max(1, Math.min(max, cur + delta));
+        if (next === cur) return;
+        if (dim === "span") span = next; else row = next;
+        applyCardSize(card, span, row);
+        persistCardSize(card.dataset.card, span, row);
+        repaintCard(card.dataset.card);
+        return;
+      }
+      // 位置条：点方向键把卡片移动一格（← ↑ ↓ →），走与拖拽一致的占位/交换规则
+      const move = e.target.closest("[data-move-step]");
+      if (move) {
+        e.stopPropagation();
+        const card = move.closest(".widget");
+        if (!card) return;
+        const dir = move.dataset.moveStep;
+        const d = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
+        if (!d) return;
+        moveCardBy(card, d[0], d[1]);
       }
     });
-    // 卡片点击：**只有右上角「展开」按钮（data-open）才打开浮层**，点卡片本体不弹。
-    // 卡片内的按钮/交互自己 stopPropagation。木鱼（敲）、签到（刷新）的整卡点击是功能行为，保留。
+    // 卡片点击：右上角「展开」按钮（data-open）或**卡片本体**都打开浮层。
+    // （2026-11-26 按用户反馈放宽：原来只有 ↗ 按钮能开，卡片本体点了没反应，不直观。）
+    // 卡片内的输入框/下拉/按钮等交互元素不触发整卡打开（避免点待办勾选框却弹浮层）。
+    // 卡片本体点击 = 打开对应模块（卡内交互控件除外，见下）。
     grid.addEventListener("click", (e) => {
       if (editMode) return; // 编辑态下点击只用于拖拽，不打开模块
       const openBtn = e.target.closest("[data-open]");
       if (openBtn) { openModule(openBtn.dataset.open); return; }
       const card = e.target.closest(".widget");
       if (!card) return;
-      // 木鱼卡：整卡就是「敲一下」（它没有浮层）。签到卡：没有模块可开，点击只触发一次实时刷新。
-      if (card.dataset.card === "muyu") { muyuHit(); return; }
-      if (card.dataset.card === "credits") { loadCredits(true); return; }
+      // 扩充卡（data-no-open）自带卡内交互，点卡片本体不打开模块 —— 见 cardShell
+      if (card.hasAttribute("data-no-open")) return;
+      // 卡内交互控件（输入/选择/链接类）不冒泡打开浮层
+      if (e.target.closest("input, textarea, select, label, a, [data-no-open]")) return;
+      const mod = card.dataset.module;
+      if (mod && VIEW_RENDERERS[mod]) openModule(mod);
     });
     grid.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
@@ -3002,12 +2981,14 @@ export function initWorkspace() {
       if (openBtn) { e.preventDefault(); openModule(openBtn.dataset.open); return; }
       const card = e.target.closest(".widget");
       if (!card) return;
+      if (card.hasAttribute("data-no-open")) return;
       e.preventDefault();
-      // 键盘操作同样：木鱼敲一下、签到刷新，其余不开浮层（浮层只走右上角按钮）
-      if (card.dataset.card === "muyu") { muyuHit(); return; }
-      if (card.dataset.card === "credits") { loadCredits(true); return; }
+      const mod = card.dataset.module;
+      if (mod && VIEW_RENDERERS[mod]) openModule(mod);
     });
     initCardDrag(grid);
+    // 卡片库扩充卡交互（心情/习惯/纪念日）——事件委托挂一次即可
+    initExtraCardEvents(grid);
     // ⛔ 顺序：先 applyCardSizes（写出 data-span/data-row），再 initCardResize ——
     //    拖拽逻辑读 dataset，没有 dataset 会把所有卡当成 span-1 起点。
     applyCardSizes(grid);
@@ -3019,9 +3000,10 @@ export function initWorkspace() {
   }
 
   initOverlayRefs();
+  // 模块标签条（.mtab）的点击委托在这里绑定。
+  // 之前漏掉导致点标签毫无反应，只有任务栏/卡片能打开模块（YG 2026-11-29）。
+  initPageRefs();
   renderAllCards();
-  // 积分卡的数据在磁盘上（签到脚本写的 JSON），首屏先画骨架，异步读完再填。
-  loadCredits(true);
 
   bindTaskbarSystem();
   bindTaskbarFund();
@@ -3032,8 +3014,6 @@ export function initWorkspace() {
   // 待办有现成事件（tasks.js 里 emit）；其余模块没有对外事件，用「签名对比 + 1s 心跳」兜底：
   // 只在签名真的变了才重画，避免每秒重排 DOM（模块内部的定时器仍然只归模块自己管）。
   Bus.on("tasks-changed", () => { renderTasksCard(); renderBadges(); });
-  // 签到完成 → 立刻重读结果文件（不然要等 60s TTL 过期才看到新余额）
-  Bus.on("credits-changed", () => loadCredits(true));
   const sig = {};
   const watch = (key, compute, paint) => {
     const s = compute();
@@ -3042,6 +3022,16 @@ export function initWorkspace() {
     paint();
   };
   Heartbeat.on(() => {
+    // 卡片库扩充卡：只在「这张卡读的数据真的变了」时重绘。
+    // ⛔ 专注计时卡已删除：顶部番茄钟胶囊（mc-pomo）本来就是专注的唯一入口，
+    //    再摆一张读同一个 state.pomodoro 的卡属于重复，用户明确要求去掉。
+    watch("ec-calendarCard", () => (state.countdowns || []).map((c) => `${c.id}:${c.date}`).join("|")
+      + "#" + (state.tasks || []).filter((t) => t.due && !t.done).map((t) => t.id + t.due).join(","), () => renderExtraCard("calendarCard"));
+    watch("ec-countdownCard", () => (state.countdowns || []).map((c) => `${c.id}:${c.date}`).join("|"), () => renderExtraCard("countdownCard"));
+    watch("ec-habitCard", () => (state.habits || []).map((h) => `${h.id}:${h.dates?.length}`).join("|"), () => renderExtraCard("habitCard"));
+    watch("ec-moodCard", () => state.moodLogs?.[ymd()] || "", () => renderExtraCard("moodCard"));
+    watch("ec-offWorkCard", () => `${state.offWork?.start}|${state.offWork?.time}`, () => renderExtraCard("offWorkCard"));
+
     watch("notes", () => (state.notes || []).map((n) => `${n.id}:${n.updatedAt}:${n.title}`).join("|"), renderNotesCard);
     // 音乐卡：签名里**不放 currentTime**。时间/进度由 music-progress 广播高频驱动（paintMusicTick），
     // 放进签名会让 Heartbeat 每秒 innerHTML 重建一次卡片，按钮焦点和 hover 全丢。
@@ -3067,9 +3057,8 @@ export function initWorkspace() {
         + "#" + (state.qaGroups || []).map((g) => `${g.id}:${g.name}`).join("|"),
       renderQuickCard,
     );
-    // 木鱼：签名用 total + 今日日期。跨天时 date 变 → 今日数归零并重画。
-    // 不用把 today 放进签名：今天数变了必然 total 也变了，total 已经覆盖。
-    watch("muyu", () => `${state.muyu?.total ?? 0}|${state.muyu?.date ?? ""}`, renderMuyuCard);
+    // 四象分析：跟待办卡同一个签名（象限归属由任务字段推导，任务变了就该重算）。
+    watch("quad", () => (Tasks.list() || []).map((t) => `${t.id}:${t.done}:${t.status}:${t.priority}:${t.due}`).join("|"), renderQuadCard);
     watch("tasks", () => (Tasks.list() || []).map((t) => `${t.id}:${t.done}:${t.status}`).join("|"), () => { renderTasksCard(); renderBadges(); });
     // 灵感：条数变了就重点亮星星（用 id 列表做签名，编辑文字也会重画）
     watch("ideas", () => (state.ideabox || []).map((i) => i.id).join("|"), renderIdeasCard);
@@ -3082,8 +3071,6 @@ export function initWorkspace() {
       const s = state.emsStats || {};
       return `${s.reqOpen}|${s.reqUnverified}|${s.bugOpen}|${s.bugUnverified}|${s.error || ""}|${s.updatedAt || 0}`;
     }, renderEmsCard);
-    // 积分：文件在磁盘上，靠 TTL 节流（60s 内不重复读盘），不参与签名对比
-    loadCredits();
   });
 
   // Esc 关模块页 / 浮层（浮层开着时优先关浮层，其次关原地模块页，最后才轮到别的）

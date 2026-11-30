@@ -12,8 +12,12 @@ import { initPomodoro } from "./pomodoro.js";
 import { startLockController } from "./lock.js";
 import { initEyeCare } from "./eyeCare.js";
 import { initEyeCareCapsule } from "./eyeCareCapsule.js";
+import { initEyeCareWeb } from "./eyeCareWeb.js";
+import { initTopbarWeather } from "./views/weather.js";
+import { initTopbarExtras } from "./topbarExtras.js";
 import { Theme } from "./theme.js";
 import { toast } from "./toast.js";
+import { applyPrefs } from "./uiPrefs.js";
 import { pillFor, lunarText, lunarShort, getDayEvents, holidayOf, workdayOf, setLegalOverride, fetchLegalYear } from "./festivals.js";
 import { initWorkspace, openModule, setQuietToast, toggleEditMode, toggleCardLibrary, addCard } from "./workspace.js";
 import { esc, fmtMD } from "./utils.js";
@@ -214,7 +218,15 @@ Bus.on("provider-emit", ({ config_hash, output }) => {
   // 仅在值变化时写 DOM，避免每秒无条件赋值触发多余重排
   const time = output.time || "--:--:--";
   const date = output.date || "";
-  if (mcTime.textContent !== time) mcTime.textContent = time;
+  // 时/分 与 秒 分开渲染：秒用小一号暗色，主时间用大号等宽数字（科技感 + 层次）
+  if (mcTime.dataset.t !== time) {
+    mcTime.dataset.t = time;
+    const parts = String(time).split(":");
+    const hmEl = mcTime.querySelector(".mc-hm");
+    const secEl = mcTime.querySelector(".mc-sec");
+    if (hmEl) hmEl.textContent = parts.slice(0, 2).join(":");
+    if (secEl) secEl.textContent = parts[2] || "--";
+  }
   if (mcDate.textContent !== date) {
     mcDate.textContent = date;
     refreshFestival(); // 日期进入新一天时同步刷新节日/节气/假期药丸
@@ -342,6 +354,8 @@ document.addEventListener("scroll", (e) => {
 loadState().then(async () => {
   // 主题系统：最先应用（在任何模块渲染前把方案/token/背景写好，避免闪切）
   try { await Theme.init(); } catch (e) { console.warn("[theme] 初始化失败，使用默认深色", e); }
+  // UI 偏好（字号/行高/标签色）在主题之后应用，避免被主题变量覆盖
+  try { applyPrefs(); } catch (e) { console.warn("[uiPrefs] 初始化失败，使用默认偏好", e); }
   // 工作台首页：卡片网格 + 任务栏 + 浮层
   initWorkspace();
   setQuietToast(toast);
@@ -365,7 +379,15 @@ loadState().then(async () => {
 
   // 全局护眼：从 state 恢复配置并推送到 Rust（含守护线程的事件订阅）
   initEyeCare();
+  // 网页版视觉：无 Tauri 时由 CSS 暖色滤镜接管（桌面版此函数直接返回）
+  initEyeCareWeb();
 
   // 护眼顶栏胶囊：必须放在 initPomodoro 之后，才能插到番茄钟胶囊右侧
   initEyeCareCapsule();
+
+  // 表头天气（2026-11-26：从卡片挪到顶部时钟条右侧）
+  initTopbarWeather();
+
+  // 表头补充胶囊（待办/专注/世界时钟/搜索/喝水/久坐）——必须在护眼胶囊之后
+  initTopbarExtras();
 });

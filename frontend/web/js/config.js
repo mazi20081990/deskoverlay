@@ -5,21 +5,19 @@
 // ⚠️ 注意：system（系统健康）**不在**这张表里 —— 它的浮层已整体移除，
 // CPU / 内存 / 磁盘改为底部任务栏常驻读数（见 workspace.js 的 bindTaskbarSystem）。
 // 因此不要把它加回来：一加回来，卡片补卡逻辑与指令条都会立刻多出这条入口。
-import { ICON_HOME, ICON_MUSIC, ICON_NOTES, ICON_GEAR, ICON_EXTERNAL, ICON_FUND, ICON_CLOCK, ICON_KANBAN, ICON_MUYU, ICON_IDEA, ICON_CLOUD, ICON_SEARCH, ICON_DESKORGANIZE } from "./icons.js";
+import { ICON_HOME, ICON_MUSIC, ICON_NOTES, ICON_GEAR, ICON_EXTERNAL, ICON_FUND, ICON_CLOCK, ICON_IDEA, ICON_CLOUD, ICON_SEARCH, ICON_DESKORGANIZE, ICON_KANBAN } from "./icons.js";
 
 export const MODULES = [
   { id: "dashboard", title: "今日概览", icon: ICON_HOME },
   { id: "quickaccess", title: "快捷访问", icon: ICON_EXTERNAL },
-  // 原「工作记录」已整体移除（含 state.workLogs），这个位置改为禅道待办看板
-  // icon 用 ICON_KANBAN（层叠任务卡 + 勾）：原来是 ICON_REQ（文档+折角），
-  // 既和浮层里「未验证需求」那一格撞图，也读不出「项目管理」这层意思。
-  { id: "ems-stats", title: "禅道", icon: ICON_KANBAN },
   { id: "ideabox", title: "灵感碎片", icon: ICON_IDEA },
   // 原「AI 资讯」模块已移除（资讯列表 / 模型与免费额度 / AI 弹窗全部删除）。
-  // ⚠ 签到积分卡还活着，它复用 state.ai.checkin 但**不再有对应模块** ——
-  //   卡片清单里直接写 module: "credits"（不在 MODULES 里），点它不打开浮层，
-  //   只做实时刷新。别为了「统一」把它塞回 MODULES，那样会多出一个空浮层。
-  { id: "muyu", title: "电子木鱼", icon: ICON_MUYU },
+  // ⛔ 签到积分卡也已删除（YG 2026-11-26：能力做不实 + 每次关浮层/切窗口都弹说明窗）。
+  //   连带的 state.ai.checkin 只剩数据兼容用途，没有任何界面在读它；
+  //   不要再把 credits 卡或签到模块加回来，否则那个弹窗会跟着复活。
+  // 原「电子木鱼」「禅道」已整体移除（YG 2026-11-26）：木鱼删除；禅道改为
+  // 首页「四象分析」卡（workspace.js 的 kind:"quad"，数据来自待办自动推导）。
+  // ⛔ 别把 muyu / ems-stats 加回来 —— 补卡逻辑会立刻给它们各生成一张卡。
   { id: "scheduler", title: "定时任务", icon: ICON_CLOCK },
   { id: "fund", title: "基金管家", icon: ICON_FUND },
   { id: "music", title: "在线音乐", icon: ICON_MUSIC },
@@ -27,6 +25,8 @@ export const MODULES = [
   { id: "nas", title: "飞牛 NAS", icon: ICON_CLOUD },
   { id: "knowledge", title: "知识库问答", icon: ICON_SEARCH },
   { id: "deskorganize", title: "桌面收纳", icon: ICON_DESKORGANIZE },
+  // 项目管理清单（YG 2026-11-29）：内置资料清单 → 扫描项目目录比对 → 得出进度。
+  { id: "project", title: "项目管理清单", icon: ICON_KANBAN },
   { id: "settings", title: "系统设置", icon: ICON_GEAR },
 ];
 

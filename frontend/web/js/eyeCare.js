@@ -28,6 +28,11 @@ let backendStatus = null;
 
 const listeners = new Set();
 
+// 网页模式（无 Tauri 运行时）：显卡 Gamma 是桌面版专属能力，
+// 网页版由 eyeCareWeb.js 的 CSS 暖色滤镜接管视觉，本层只同步状态，
+// 「生效与否」以 state 为准 —— 不再把「无 Rust 后端」误报成「已开启但未生效」。
+const IS_WEB = !(typeof window !== "undefined" && (window.__TAURI__ || window.__TAURI_INTERNALS__));
+
 /// 订阅状态变化（设置页与顶栏胶囊据此刷新显示）。
 export function onEyeCareChange(fn) {
   listeners.add(fn);
@@ -65,6 +70,13 @@ async function pushEyeCare(opts = {}) {
   };
 
   const doPush = async () => {
+    // 网页模式：CSS 滤镜即时生效（eyeCareWeb.js 订阅 onEyeCareChange 重绘），
+    // 不走 invoke —— 避免把「桌面版命令不存在」当成「驱动屏蔽未生效」。
+    if (IS_WEB) {
+      backendStatus = { ...args, active: !!state.eyeCare.enabled, webSim: true };
+      notify();
+      return;
+    }
     try {
       await invoke("set_eyecare_config", args);
       await refreshEyeCareStatus();
@@ -98,6 +110,12 @@ async function pushEyeCare(opts = {}) {
 
 /// 查询后端真实状态并广播。
 export async function refreshEyeCareStatus() {
+  if (IS_WEB) {
+    // 网页模式：滤镜随 state 即时生效，active 与 enabled 恒一致
+    backendStatus = { enabled: !!state.eyeCare.enabled, active: !!state.eyeCare.enabled, webSim: true };
+    notify();
+    return backendStatus;
+  }
   try {
     backendStatus = await invoke("eyecare_status");
   } catch (_) {
@@ -123,6 +141,14 @@ export function toggleEyeCare() {
 /// 恢复显示器原始色彩（修图/调色等需要准确色彩的场合）。
 /// 语义是「本次护眼结束」：Rust 侧会把 enabled 置 false 并还原原始 ramp。
 export async function restoreNativeColor() {
+  if (IS_WEB) {
+    // 网页模式：关掉 enabled 即可，eyeCareWeb.js 会隐藏滤镜
+    state.eyeCare.enabled = false;
+    saveState();
+    notify();
+    await refreshEyeCareStatus();
+    return;
+  }
   try {
     await invoke("restore_native_color");
   } catch (e) {

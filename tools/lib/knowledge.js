@@ -142,4 +142,15 @@ function readFile(p) {
   return fs.readFileSync(abs, "utf8");
 }
 
-module.exports = { build, status, search, readFile };
+// 全量文件清单（问答页右栏用）：按目录排序，只回必要字段，不携带正文。
+function listFiles(limit = 500) {
+  const docs = state.docs.slice(0, limit).map((d) => ({
+    title: d.title,
+    path: d.path,
+    rel: d.rel,
+  }));
+  docs.sort((a, b) => a.rel.localeCompare(b.rel, "zh-Hans-CN"));
+  return docs;
+}
+
+module.exports = { build, status, search, readFile, listFiles };

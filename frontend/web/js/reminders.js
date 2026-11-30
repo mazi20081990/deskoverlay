@@ -336,14 +336,20 @@ function openReminderSettings() {
 
   function renderRows() {
     list.innerHTML = (state.reminders || []).map((r, i) => {
+      // 与「喝水提醒 / 久坐提醒」卡片同构：标题行（图标+名称+启用+删除）+ 细节行（时刻+触发日）
       return `
       <div class="rm-row">
-        <span class="rm-icon">${r.icon}</span>
-        <input class="rm-name" data-i="${i}" value="${esc(r.label)}" placeholder="提醒名称" />
-        <span class="rm-time" data-i="${i}" aria-label="每日触发时刻"></span>
-        <span class="rm-type" data-i="${i}" aria-label="触发日"></span>
-        <label class="rm-toggle"><input type="checkbox" data-i="${i}" ${r.enabled ? "checked" : ""} /><span>启用</span></label>
-        <button class="rm-del" data-i="${i}" aria-label="删除">${ICON_CLOSE}</button>
+        <div class="rm-head">
+          <span class="rm-icon">${r.icon}</span>
+          <input class="rm-name" data-i="${i}" value="${esc(r.label)}" placeholder="提醒名称" />
+          <label class="rm-toggle"><input type="checkbox" data-i="${i}" ${r.enabled ? "checked" : ""} /><span>启用</span></label>
+          <button class="rm-del" data-i="${i}" aria-label="删除">${ICON_CLOSE}</button>
+        </div>
+        <div class="rm-sub">
+          <span class="rm-sub-label">触发时刻</span>
+          <span class="rm-time" data-i="${i}" aria-label="每日触发时刻"></span>
+          <span class="rm-type" data-i="${i}" aria-label="触发日"></span>
+        </div>
       </div>`;
     }).join("");
 

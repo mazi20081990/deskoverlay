@@ -9,6 +9,9 @@ const fs = require("fs");
 const CHROME = process.env.CHROME || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const URL = process.env.URL || "http://localhost:1420";
 const PORT = 9333;
+// 2026-11-30：清掉占用调试端口的残留 headless Chrome —— 否则本脚本会连到
+// 上一轮的旧实例，看到旧页面/旧 CSS，产生假失败（已多次踩坑）。
+require("./lib/cdp.js").killPort(PORT);
 const USERDIR = path.join(os.tmpdir(), "deskoverlay-check-" + Date.now());
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,11 +68,15 @@ async function main() {
   const title = await evalJS("document.title");
   check("页面标题", title, /DeskOverlay/.test(title || ""));
 
+  // 2026-11-29：生活桌 5 张卡（音乐/灵感/诗词/毒鸡汤/基金），工作桌 8 张；
+  // 旧断言写死 >=8 会在默认生活桌下误报。只要渲染出任一桌面的完整卡片即可。
   const cards = await evalJS("document.querySelectorAll('.widget').length");
-  check("首页卡片已渲染", cards, cards >= 8);
+  check("首页卡片已渲染", cards, cards >= 5);
 
-  const tb = await evalJS("!!document.getElementById('tb-deskorganize')");
-  check("桌面收纳任务栏入口", tb, tb === true);
+  // 2026-11-29：底部任务栏 NAS / 知识库 / 桌面收纳入口保留（用户澄清：只取消卡片，
+  // 不是取消入口）；工作桌卡片位让给项目模块。顶部模块标签同样可用。
+  const tb = await evalJS("!!document.getElementById('tb-deskorganize') && !!document.getElementById('tb-nas') && !!document.getElementById('tb-knowledge') && !!document.querySelector('[data-mtab=deskorganize]') && !!document.querySelector('[data-mtab=project]')");
+  check("底部任务栏入口保留、模块标签可用", tb, tb === true);
 
   // 直接调用总线命令（验证 HTTP 桥）
   const kb = await evalJS(`(async()=>{try{const m=await import('/js/bus.js');const s=await m.invoke('kb_status');return s;}catch(e){return {error:String(e)}}})()`);

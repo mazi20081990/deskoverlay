@@ -1668,6 +1668,62 @@ export function musicProbe() {
   };
 }
 
+// 2026-11-29：给工作台音乐卡提供「自定义曲目」播放口（NAS 音乐 / 本地曲库）。
+// tracks: [{ title, artist, artwork, url, type }] —— url 是可直接交给 <audio> 的地址。
+// 入全局队列后工作台卡片、桌面歌词、进度广播全部自动同步（不另起 audio 实例）。
+// 追加曲目到当前队列末尾（NAS 大文件夹「边扫边播」用：先播首批，剩余陆续追加，
+// 不用等整棵目录扫完——/music 有 2776 首、深扫要 38 秒）。
+export function appendCustomTracks(tracks) {
+  if (!Array.isArray(tracks) || !tracks.length) return 0;
+  const start = playQueue.length;
+  for (const t of tracks) {
+    playQueue.push({
+      meta: { title: t.title || "未命名", artist: t.artist || "", artwork: t.artwork || null },
+      song: t.song || null,
+      srcId: t.srcId || null,
+      url: t.url,
+      type: t.type || "自定义",
+    });
+  }
+  return playQueue.length - start;
+}
+
+export function playCustomTracks(tracks, index = 0) {
+  if (!Array.isArray(tracks) || !tracks.length) return false;
+  playQueue = tracks.map((t) => ({
+    meta: { title: t.title || "未命名", artist: t.artist || "", artwork: t.artwork || null },
+    song: t.song || null,
+    srcId: t.srcId || null,
+    url: t.url,
+    type: t.type || "自定义",
+  }));
+  queueIndex = Math.max(0, Math.min(index, playQueue.length - 1));
+  loadQueueItem(queueIndex);
+  return true;
+}
+
+// 音源安装/删除：工作台卡片的「音乐源」面板调用（复用插件解析与持久化，避免两套逻辑）。
+export function addMusicSource(url, code) {
+  let name = "未命名";
+  try {
+    const p = loadMusicPlugin(code);
+    if (p && (p.platform || p.name)) name = p.platform || p.name;
+  } catch (e) {
+    const m = code.match(/@name\s+([^\n\r]+)/);
+    if (m) name = m[1].trim();
+  }
+  state.musicSources.push({ id: uid("s"), name, src: url, code });
+  saveState();
+  return name;
+}
+export function removeMusicSource(id) {
+  const i = (state.musicSources || []).findIndex((s) => s.id === id);
+  if (i < 0) return false;
+  state.musicSources.splice(i, 1);
+  saveState();
+  return true;
+}
+
 // 测试专用：注入音源并播放（不写 state、不入队列）。
 // 仅供 headphone-pause-check.mjs 这类自动化脚本使用，业务代码不要调。
 export function __testLoadAndPlay(url) {
@@ -1780,6 +1836,7 @@ export function renderMusic(view) {
         </div>
         <div class="music-right">
           <button class="mc-btn mc-pill" id="mc-online" aria-label="在线音乐（音源搜索/歌单/排行榜）">在线</button>
+          <button class="mc-btn mc-pill" id="mc-lib" aria-label="曲库（NAS 音乐 / 音乐源）">曲库</button>
           <button class="mc-btn" id="mc-lyric" aria-label="桌面歌词（在桌面最上层显示歌词条）">${ICON_LYRICS}</button>
           <div class="mc-vol" aria-label="音量">
             <button class="mc-btn" id="mc-vol-icon" aria-label="静音/恢复（点击切换）">${state.playback.muted ? ICON_VOLUME_MUTE : ICON_VOLUME}</button>
@@ -1952,6 +2009,34 @@ export function renderMusic(view) {
   listBtn.addEventListener("click", showQueue);
   body.querySelector("#mc-dl").addEventListener("click", showDownloads);
   body.querySelector("#mc-online").addEventListener("click", openOnlineMusic);
+  body.querySelector("#mc-lib").addEventListener("click", async () => {
+    // 曲库：原地切换整页视图（不弹窗）—— NAS 音乐 + 音乐源管理。
+    // 原播放器只隐藏不清空：播放器单例与定时器还引用着这些节点，清空会让它们变 null。
+    const { mountMusicLibrary } = await import("./musiclib.js");
+    let host = body.querySelector(".music-lib-host");
+    if (!host) {
+      const stage = body.querySelector(".music-view");
+      if (stage) stage.style.display = "none";
+      host = document.createElement("div");
+      host.className = "music-lib-host";
+      const back = document.createElement("button");
+      back.className = "ml-back";
+      back.textContent = "← 返回播放器";
+      back.addEventListener("click", () => {
+        host.style.display = "none";
+        if (stage) stage.style.display = "";
+      });
+      host.appendChild(back);
+      const panel = document.createElement("div");
+      host.appendChild(panel);
+      body.appendChild(host);
+      mountMusicLibrary(panel);
+    } else {
+      host.style.display = "";
+      const stage = body.querySelector(".music-view");
+      if (stage) stage.style.display = "none";
+    }
+  });
   body.querySelector("#mc-more").addEventListener("click", (e) => showMoreMenu(e.currentTarget));
 
   lyricBtnEl = body.querySelector("#mc-lyric");

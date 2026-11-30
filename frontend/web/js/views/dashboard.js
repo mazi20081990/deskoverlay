@@ -6,7 +6,7 @@ import { STATUS_LABEL, TASK_STATUSES, PRIORITY_LABEL } from "../config.js";
 import { ICON_SEARCH, ICON_FOLDER, ICON_PAPERCLIP, ICON_REFRESH } from "../icons.js";
 import { FILE_CATEGORIES, FILE_ICONS } from "../filetypes.js";
 import { showDialog } from "./common.js";
-import { esc } from "../utils.js";
+import { esc, placeFixedAtPoint } from "../utils.js";
 import { toast } from "../toast.js";
 import { createDatePicker } from "../datepicker.js";
 import { createSelect } from "../selectbox.js";
@@ -21,8 +21,35 @@ const THUMB_CACHE = new Map();
 
 function searchIcon(ext, isDir) {
   if (isDir) return ICON_FOLDER;
+  if (ext === "lnk" || ext === "url") return SHORTCUT_ICON;
   for (const [cat, exts] of Object.entries(FILE_CATEGORIES)) if (exts.includes(ext)) return FILE_ICONS[cat] || ICON_PAPERCLIP;
   return ICON_PAPERCLIP;
+}
+
+// ---- 逐文件图标（YG 2026-11-26：文件中心分不清文件夹/快捷方式/文件，重做图标体系） ----
+// 快捷方式专用图标：方框 + 出箭头（一眼和普通文件区分开）
+const SHORTCUT_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M13 11 L20 4"/><path d="M14.5 4 H20 V9.5"/></svg>`;
+
+// 按扩展名/文件名挑图标；未识别回落分类图标
+function fileIconFor(ext, nameLower, fallback) {
+  for (const [cat, exts] of Object.entries(FILE_CATEGORIES)) {
+    if (exts.includes(ext)) return FILE_ICONS[cat] || fallback;
+  }
+  // 无扩展名且名字里没有任何点 → 大概率是文件夹被误分或其他，用文档图标兜底
+  return fallback;
+}
+
+// 图标着色类：同形状不同色，扫一眼即分清大类
+function fiColorClass(ext) {
+  if (FILE_CATEGORIES["快捷方式"].includes(ext)) return "fi-lnk";
+  if (FILE_CATEGORIES["安装包"].includes(ext)) return "fi-exe";
+  if (FILE_CATEGORIES["图片"].includes(ext)) return "fi-image";
+  if (FILE_CATEGORIES["文档"].includes(ext)) return "fi-doc";
+  if (FILE_CATEGORIES["代码"].includes(ext)) return "fi-code";
+  if (FILE_CATEGORIES["压缩"].includes(ext)) return "fi-archive";
+  if (FILE_CATEGORIES["视频"].includes(ext)) return "fi-video";
+  if (FILE_CATEGORIES["音频"].includes(ext)) return "fi-audio";
+  return "fi-other";
 }
 // 索引命中(Hit{path,is_dir}) → 单行 <div>
 function evRow(h) {
@@ -292,8 +319,20 @@ function hideTaskModal() {
 }
 
 // -------------------- 文件中心（右侧） --------------------
+// 扩展名兜底：桌面版 Rust 返回 ext，网页版 dev-server 也返回；
+// 但旧版后端/异常数据可能没有 ext 字段 —— 一律从文件名再解析一次，不能直接信任。
+// （踩过：没有 ext → 全部落进「其他」→ 图标全是回形针，YG 说「图标也没改」就是这个）
+function extOf(f) {
+  const raw = String(f.ext || "").toLowerCase().replace(/^\./, "");
+  if (raw) return raw;
+  const name = String(f.name || "");
+  const i = name.lastIndexOf(".");
+  return i > 0 ? name.slice(i + 1).toLowerCase() : "";
+}
+const isDirOf = (f) => !!(f.is_dir || f.isDir);
+
 async function renderFilesBlock(el, view) {
-  const CATS = ["文件夹", "图片", "文档", "代码", "压缩", "视频", "音频", "其他"];
+  const CATS = ["文件夹", "快捷方式", "图片", "文档", "代码", "压缩", "安装包", "视频", "音频", "其他"];
   // 当前 tab 持久化到导航状态：切换模块/重启后恢复上次浏览的分类
   let currentTab = state.navState?.dashboard?.tab || "";
   // 布局模式（list 列表 / grid 网格），同样持久化
@@ -312,10 +351,11 @@ async function renderFilesBlock(el, view) {
     const groups = {};
     for (const k of CATS) groups[k] = [];
     for (const f of files) {
-      if (f.is_dir) { groups["文件夹"].push(f); continue; }
+      if (isDirOf(f)) { groups["文件夹"].push(f); continue; }
+      const ext = extOf(f);
       let placed = false;
       for (const [cat, exts] of Object.entries(FILE_CATEGORIES)) {
-        if (exts.includes(f.ext)) { groups[cat].push(f); placed = true; break; }
+        if (exts.includes(ext)) { groups[cat].push(f); placed = true; break; }
       }
       if (!placed) groups["其他"].push(f);
     }
@@ -458,12 +498,20 @@ async function renderFilesBlock(el, view) {
 
     function renderContent() {
       const arr = groups[currentTab] || [];
+      // ⛔ 图标必须逐文件判定：原来整页共用 FILE_ICONS[currentTab] 一个图标，
+      //    「其他」分类里文件夹/快捷方式/文档全是同一个回形针，完全分不清（YG 2026-11-26）。
       const icon = FILE_ICONS[currentTab] || ICON_PAPERCLIP;
       const cell = (f) => {
-        const ext = (f.ext || "").toLowerCase();
+        const ext = extOf(f);
+        const nameLower = (f.name || "").toLowerCase();
+        const dir = isDirOf(f);
+        // 快捷方式：.lnk / .url —— 用链接箭头图标 + 青色着色，和文件/文件夹区分
+        const isShortcut = ext === "lnk" || ext === "url";
+        const fileIcon = dir ? ICON_FOLDER : (isShortcut ? SHORTCUT_ICON : fileIconFor(ext, nameLower, icon));
+        const catCls = dir ? "fi-dir" : (isShortcut ? "fi-lnk" : fiColorClass(ext));
         const thumb = IMAGE_EXTS.has(ext)
-          ? `<span class="fg-thumb-box"><span class="fg-icon">${icon}</span><img class="fg-thumb" data-img="${esc(f.name)}" alt="" hidden></span>`
-          : `<span class="fg-icon">${icon}</span>`;
+          ? `<span class="fg-thumb-box"><span class="fg-icon ${catCls}">${fileIcon}</span><img class="fg-thumb" data-img="${esc(f.name)}" alt="" hidden></span>`
+          : `<span class="fg-icon ${catCls}">${fileIcon}</span>`;
         const cls = layout === "grid" ? "fg-card" : "fg-item";
         return `<div class="${cls}" data-name="${esc(f.name)}" aria-label="${esc(f.name)}（右键操作）">
           ${thumb}<span class="fg-name">${esc(f.name)}</span>
@@ -562,10 +610,7 @@ function openContextMenu(x, y, items, onPick) {
   // 用固定余量（原实现 180/160）在屏幕底部会溢出。
   fileMenuEl.style.visibility = "hidden";
   document.body.appendChild(fileMenuEl);
-  const w = fileMenuEl.offsetWidth;
-  const h = fileMenuEl.offsetHeight;
-  fileMenuEl.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + "px";
-  fileMenuEl.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + "px";
+  placeFixedAtPoint(fileMenuEl, x, y);
   // 测量阶段入场动画已跑完，这里重放一次
   fileMenuEl.style.animation = "none";
   void fileMenuEl.offsetWidth;

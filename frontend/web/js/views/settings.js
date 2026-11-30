@@ -7,11 +7,13 @@ import { esc } from "../utils.js";
 import { pushLockEnabled } from "../lock.js";
 import { Theme, ACCENT_PRESETS, BUILTIN_SKINS, computeAccent } from "../theme.js";
 import { toast } from "../toast.js";
-import { ICON_GEAR, ICON_PALETTE, ICON_LOCK, ICON_EYE, ICON_ARCHIVE, ICON_INFO, ICON_TICK, ICON_MUSIC } from "../icons.js";
+import { ICON_GEAR, ICON_PALETTE, ICON_LOCK, ICON_EYE, ICON_ARCHIVE, ICON_INFO, ICON_TICK, ICON_MUSIC, ICON_FOLDER } from "../icons.js";
 import { setEyeCare, restoreNativeColor, getEyeCareStatus, onEyeCareChange } from "../eyeCare.js";
 import { LYRIC_PALETTES } from "../theme.js";
 import { createTimePicker } from "../timepicker.js";
 import { createSelect } from "../selectbox.js";
+import { prefs, updatePrefs, LABEL_KEYS } from "../uiPrefs.js";
+import { MODULES } from "../config.js";
 
 // hex(#rrggbb) → [h, s, l]（s/l 0-100），供自定义主题色取色器使用
 function hexToHsl(hex) {
@@ -130,9 +132,11 @@ export function renderSettings(view) {
     const panes = [
       { id: "general", name: "通用", icon: ICON_GEAR },
       { id: "appearance", name: "外观", icon: ICON_PALETTE },
+      { id: "text", name: "文字", icon: ICON_PALETTE },
       { id: "music", name: "音乐", icon: ICON_MUSIC },
       { id: "privacy", name: "隐私", icon: ICON_LOCK },
       { id: "eyecare", name: "护眼", icon: ICON_EYE },
+      { id: "storage", name: "存储", icon: ICON_FOLDER },
       { id: "backup", name: "备份", icon: ICON_ARCHIVE },
       { id: "about", name: "关于", icon: ICON_INFO },
     ];
@@ -175,12 +179,58 @@ export function renderSettings(view) {
       switch (id) {
         case "general": return paneGeneral();
         case "appearance": return paneAppearance();
+        case "text": return paneText();
         case "music": return paneMusic();
         case "privacy": return panePrivacy();
         case "eyecare": return paneEyeCare();
+        case "storage": return paneStorage();
         case "backup": return paneBackup();
         case "about": return paneAbout();
         default: return paneGeneral();
+      }
+    }
+
+    // 文字分区：滑杆 input 即时预览，change 落盘（避免每帧写文件）
+    function bindTextPane() {
+      const root = body;
+      const bindRange = (id, apply) => {
+        const el = root.querySelector(`#${id}`);
+        if (!el) return;
+        const valEl = root.querySelector(`#${id}-val`);
+        const unit = (valEl?.textContent || "").replace(/[\d.]/g, "");
+        el.addEventListener("input", () => {
+          if (valEl) valEl.textContent = el.value + unit;
+          apply(Number(el.value), false);
+        });
+        el.addEventListener("change", () => apply(Number(el.value), true));
+      };
+      bindRange("ui-font", (v) => updatePrefs({ fontScale: v / 100 }));
+      bindRange("ui-row-work", (v) => updatePrefs({ rowWork: v }));
+      bindRange("ui-row-life", (v) => updatePrefs({ rowLife: v }));
+      for (const m of MODULES.filter((x) => x.id !== "settings")) {
+        bindRange(`ui-mod-${m.id}`, (v) => {
+          const p = prefs();
+          const next = { ...p.moduleScale };
+          if (v === 100) delete next[m.id]; else next[m.id] = v / 100;
+          updatePrefs({ moduleScale: next });
+        });
+      }
+      for (const { key } of LABEL_KEYS) {
+        const inp = root.querySelector(`#ui-label-${key}`);
+        const rst = root.querySelector(`#ui-label-${key}-reset`);
+        if (inp) inp.addEventListener("input", () => {
+          const p = prefs();
+          updatePrefs({ labelColors: { ...p.labelColors, [key]: inp.value } });
+        });
+        if (rst) rst.addEventListener("click", () => {
+          const p = prefs();
+          const next = { ...p.labelColors }; delete next[key];
+          updatePrefs({ labelColors: next });
+          toast("已恢复默认标签色");
+          const content = body.querySelector("#set-content");
+          if (content) content.innerHTML = paneText();
+          bindTextPane();
+        });
       }
     }
 
@@ -234,7 +284,7 @@ export function renderSettings(view) {
                 const active = t.accent.mode === "preset" && t.accent.presetId === p.id;
                 return `<div class="th-swatch${active ? " active" : ""}" data-id="${p.id}" aria-label="${p.name}" style="background:hsl(${p.hsl[0]},${p.hsl[1]}%,${p.hsl[2]}%)"></div>`;
               }).join("")}
-              <input type="color" class="th-swatch-custom" id="th-accent-custom" aria-label="自定义" value="${currentAccentHex()}" />
+              <input type="color" class="th-swatch-custom" id="th-accent-custom" title="全色选择：点开后任选颜色" aria-label="自定义颜色" value="${currentAccentHex()}" />
             </div>
             <div class="th-preview">
               <button class="tp-btn" tabindex="-1">按钮</button>
@@ -283,6 +333,53 @@ export function renderSettings(view) {
             <button class="btn-ghost" id="th-reset">重置</button>
           </div>
         </div>`;
+    }
+
+    // ---- 文字分区：字号 / 行高 / 模块字号 / 标签配色（2026-11-29 YG）----
+    function paneText() {
+      const p = prefs();
+      const pct = Math.round(p.fontScale * 100);
+      const slider = (id, label, min, max, val, unit) => `
+        <div class="set-row" style="padding:4px 0">
+          <div class="th-range"><span style="font-size:var(--text-xs);color:var(--text-dim);min-width:96px">${label}</span>
+            <input type="range" id="${id}" min="${min}" max="${max}" step="1" value="${val}" />
+            <span class="th-range-val" id="${id}-val">${val}${unit}</span></div>
+        </div>`;
+      const modules = MODULES.filter((m) => m.id !== "settings");
+      return `
+        <div class="set-panel">
+          <div class="sec-title">文字大小</div>
+          <div class="set-desc" style="margin-bottom:6px">拖动即时生效。全局倍率作用于所有卡片与模块；模块倍率只对指定模块额外放大/缩小。</div>
+          ${slider("ui-font", "全局字号", 80, 140, pct, "%")}
+          ${slider("ui-row-work", "工作桌行高", 80, 200, p.rowWork, "px")}
+          ${slider("ui-row-life", "生活桌行高", 100, 240, p.rowLife, "px")}
+        </div>
+        <div class="set-panel">
+          <div class="sec-title">按模块微调字号</div>
+          <div class="set-desc" style="margin-bottom:6px">默认 100% 跟随全局。只改某个模块时，其它模块不受影响。</div>
+          ${modules.map((m) => {
+            const v = Math.round((p.moduleScale[m.id] || 1) * 100);
+            return slider(`ui-mod-${m.id}`, m.title, 80, 140, v, "%");
+          }).join("")}
+        </div>
+        <div class="set-panel">
+          <div class="sec-title">项目类型标签配色</div>
+          <div class="set-desc" style="margin-bottom:6px">留空（点色块选原色后取消）则跟随主题默认色。</div>
+          ${LABEL_KEYS.map(({ key, name, fallbackVar }) => `
+            <div class="set-row" style="padding:4px 0">
+              <div class="set-info"><div class="set-name">${name}项目</div></div>
+              <div class="set-input"><input type="color" id="ui-label-${key}" value="${colorHex(p.labelColors[key], fallbackVar)}" />
+                <button class="btn-ghost" id="ui-label-${key}-reset">默认</button></div>
+            </div>`).join("")}
+        </div>`;
+    }
+    function colorHex(v, fallbackVar) {
+      if (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v)) return v;
+      // 从 CSS 变量取当前解析色作为取色器初值（浏览器会把 var 解析成 rgb）
+      const raw = getComputedStyle(document.documentElement).getPropertyValue(fallbackVar).trim();
+      const m = raw.match(/(\d+),\s*(\d+),\s*(\d+)/);
+      if (m) return "#" + m.slice(1).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+      return "#58a6ff";
     }
 
     function paneMusic() {
@@ -451,6 +548,66 @@ export function renderSettings(view) {
         </div>`;
     }
 
+    // 存储位置 + 接口密钥（YG 2026-11-26 要求：设置里能改资料/项目/笔记导出三个位置）
+    // 三个路径的用途各不相同，别合并成一个：
+    //   资料保存位置 = 工作台自己的数据目录（state.json / 笔记 / 备份）
+    //   项目保存位置 = 新建项目/导出工程时的默认目录
+    //   笔记导出位置 = 笔记「导出为 Markdown」的落盘目录
+    function paneStorage() {
+      const p = state.settings?.paths || {};
+      return `
+        <div class="set-panel">
+          <div class="sec-title">存储位置</div>
+          <div class="set-row set-row--stack">
+            <div class="set-info">
+              <div class="set-name">资料保存位置</div>
+              <div class="set-desc">工作台数据目录（state.json、笔记、备份都放这里）。改完需要重启服务生效。</div>
+            </div>
+            <div class="set-path">
+              <input class="set-path-input" id="set-path-data" type="text" value="${esc(p.data || "")}" placeholder="加载中…" spellcheck="false" />
+              <button class="btn-ghost" id="set-pick-data">选择目录</button>
+            </div>
+            <div class="set-path-cur" id="set-path-data-cur"></div>
+          </div>
+          <div class="set-row set-row--stack">
+            <div class="set-info">
+              <div class="set-name">项目保存位置</div>
+              <div class="set-desc">导出工程、生成文件时的默认落地目录（可留空，留空用系统「下载」目录）</div>
+            </div>
+            <div class="set-path">
+              <input class="set-path-input" id="set-path-project" type="text" value="${esc(p.project || "")}" placeholder="例如 D:////DeskOverlay////projects" spellcheck="false" />
+              <button class="btn-ghost" id="set-pick-project">选择目录</button>
+            </div>
+          </div>
+          <div class="set-row set-row--stack">
+            <div class="set-info">
+              <div class="set-name">笔记导出位置</div>
+              <div class="set-desc">笔记「导出为 Markdown」写入的目录；留空则用系统「下载」目录</div>
+            </div>
+            <div class="set-path">
+              <input class="set-path-input" id="set-path-notes" type="text" value="${esc(p.notesExport || "")}" placeholder="例如 D:////Notes////export" spellcheck="false" />
+              <button class="btn-ghost" id="set-pick-notes">选择目录</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <div class="set-info"><div class="set-name"></div><div class="set-desc" id="set-path-hint">网页版无法弹系统选目录窗，请直接粘贴绝对路径。</div></div>
+            <button class="btn-primary" id="set-path-save">保存路径</button>
+          </div>
+
+          <div class="sec-title" style="margin-top:18px">接口密钥</div>
+          <div class="set-row set-row--stack">
+            <div class="set-info">
+              <div class="set-name">天聚数行 Key（tianapi）</div>
+              <div class="set-desc">用于「十万为什么」卡。到 tianapi.com 注册后复制 key 粘贴到这里；普通会员每天 100 次免费。留空则该卡显示提示。</div>
+            </div>
+            <div class="set-path">
+              <input class="set-path-input" id="set-tianapi-key" type="text" value="${esc(state.settings?.tianapiKey || "")}" placeholder="粘贴你的 API Key" spellcheck="false" />
+              <button class="btn-ghost" id="set-tianapi-save">保存</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
     function paneBackup() {
       return `
         <div class="set-panel">
@@ -490,8 +647,18 @@ export function renderSettings(view) {
     // 每个绑定都自带 if (el) 判空 —— 当前分区里没有的控件直接跳过。
     function bindPaneEvents(paneId) {
       void paneId;
+      bindStoragePane();
+      bindTextPane();
     const autoChk = body.querySelector("#set-autostart");
     if (autoChk) {
+      // 网页版：开机自启是桌面版能力（写注册表 Run 键），浏览器模式明确禁用并说明，
+      // 而不是留一个点了没反应的开关。想自启网页版：把「启动工作台.bat」的快捷方式
+      // 放进 shell:startup 文件夹（Win+R 输入 shell:startup）即可，无需写代码。
+      if (!window.__TAURI__) {
+        autoChk.disabled = true;
+        const desc = autoChk.closest(".set-row")?.querySelector(".set-desc");
+        if (desc) desc.textContent = "网页版不支持一键设置（需桌面版）。替代方案：Win+R 输入 shell:startup 回车，把「启动工作台.bat」的快捷方式放进打开的文件夹，即可开机自动启动工作台。";
+      }
       invoke("autostart_status").then((s) => {
         autoChk.checked = !!(s && s.enabled);
       }).catch(() => {});
@@ -542,8 +709,19 @@ export function renderSettings(view) {
         mediaBtn.textContent = "检测中…";
         mediaBtn.disabled = true;
         try {
-          const playing = await invoke("check_media_playing").catch((e) => { console.error(e); return null; });
-          if (playing === null) {
+          let playing = await invoke("check_media_playing").catch(() => undefined);
+          if (playing === undefined) {
+            // 网页版降级：读不到系统音频会话（浏览器沙箱），退而检测本页面内的音视频。
+            // 系统级判定（别的应用在放歌）只有桌面版能做 —— 如实告知，不装作检测成功。
+            playing = Array.from(document.querySelectorAll("audio, video"))
+              .some((m) => !m.paused && !m.ended && m.readyState > 2);
+            showDialog({
+              title: "检测结果（网页版降级）",
+              message: playing
+                ? "检测到工作台页面内正在播放音视频（不会锁屏）。\n\n注意：网页版无法检测系统级媒体会话（如别的软件在放歌），该能力需要桌面版。"
+                : "工作台页面内未检测到正在播放的媒体。\n\n注意：网页版无法检测系统级媒体会话（如别的软件在放歌），该能力需要桌面版。",
+            });
+          } else if (playing === null) {
             showDialog({ title: "检测失败", message: "无法读取音频会话（可能是系统/权限问题）" });
           } else {
             showDialog({
@@ -558,9 +736,8 @@ export function renderSettings(view) {
       });
     }
 
-    // 锁屏弹窗测试：直接调 show_lock 弹出系统级全屏锁屏窗口。
-    // 与空闲触发完全同链路（lock.js → show_lock 命令 → 后端建窗重试 → lock-init/lock-failed 事件），
-    // 看到的就是真实锁屏效果；解锁走锁屏页中央太阳（hide_lock 销毁窗口），无需额外清理。
+    // 锁屏弹窗测试：桌面版直接调 show_lock 弹系统级全屏窗口；
+    // 网页版没有独立窗口能力 → 用页面内浮层模拟同一星空锁屏（lock.js 的浏览器回退是同一视觉）。
     const lockTestBtn = body.querySelector("#set-lock-test");
     if (lockTestBtn) {
       lockTestBtn.addEventListener("click", async () => {
@@ -572,9 +749,21 @@ export function renderSettings(view) {
         if (!confirmed) return;
         try {
           await invoke("show_lock");
-        } catch (e) {
-          console.error("[settings] 锁屏预览失败", e);
-          showDialog({ title: "预览失败", message: "锁屏窗口创建失败，请重试", showCancel: false });
+        } catch (_) {
+          // 网页版：页面内全屏遮罩预览（视觉与 lock.html 同一套星空/太阳风格）
+          const ov = document.createElement("div");
+          ov.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;"
+            + "background:radial-gradient(circle at 50% 50%, rgba(30,45,72,.55) 0%, rgba(8,12,20,.95) 55%, #020305 100%);opacity:0;transition:opacity .3s";
+          const sun = document.createElement("div");
+          sun.style.cssText = "width:15vmin;height:15vmin;min-width:96px;min-height:96px;border-radius:50%;cursor:pointer;"
+            + "background:radial-gradient(circle at 35% 35%, #fff7d1 0%, #ffcc33 25%, #ff9933 55%, #c44e1c 100%);"
+            + "box-shadow:0 0 40px 8px rgba(255,180,60,.55), 0 0 90px 24px rgba(255,130,30,.28)";
+          sun.title = "点击解锁";
+          sun.addEventListener("click", () => ov.remove());
+          ov.appendChild(sun);
+          document.body.appendChild(ov);
+          requestAnimationFrame(() => { ov.style.opacity = "1"; });
+          showDialog({ title: "预览说明", message: "这是网页版锁屏预览（页面内遮罩）。桌面版会弹出独立的系统级置顶窗口，效果一致但覆盖所有应用。", okText: "知道了", showCancel: false });
         }
       });
     }
@@ -585,19 +774,33 @@ export function renderSettings(view) {
         backupBtn.textContent = "导出中…";
         backupBtn.disabled = true;
         try {
+          // 桌面版：Rust 打 zip；网页版：浏览器直接下载 JSON（内容等价，恢复端两种都认）。
           let savePath = null;
-          try {
-            savePath = await invoke("plugin:dialog|save", {
-              options: {
-                title: "选择备份保存位置",
-                defaultPath: `deskoverlay-backup-${new Date().toISOString().slice(0, 10)}.zip`,
-                filters: [{ name: "备份文件", extensions: ["zip"] }],
-              },
-            });
-          } catch (_) { savePath = null; }
-          if (!savePath || (typeof savePath !== "string")) { backupBtn.textContent = "导出备份"; backupBtn.disabled = false; return; }
-          await invoke("backup_data", { zipPath: savePath });
-          showDialog({ title: "备份完成", message: `数据已导出到：\n${savePath}`, okText: "知道了", showCancel: false });
+          if (window.__TAURI__) {
+            try {
+              savePath = await invoke("plugin:dialog|save", {
+                options: {
+                  title: "选择备份保存位置",
+                  defaultPath: `deskoverlay-backup-${new Date().toISOString().slice(0, 10)}.zip`,
+                  filters: [{ name: "备份文件", extensions: ["zip"] }],
+                },
+              });
+            } catch (_) { savePath = null; }
+          }
+          if (savePath && typeof savePath === "string") {
+            await invoke("backup_data", { zipPath: savePath });
+            showDialog({ title: "备份完成", message: `数据已导出到：\n${savePath}`, okText: "知道了", showCancel: false });
+          } else {
+            // 网页版导出：state 整体 JSON 下载到浏览器默认下载目录
+            const name = `deskoverlay-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            showDialog({ title: "备份完成", message: `备份已下载：${name}\n（网页版导出为 JSON 文件，恢复时选择它即可；桌面版为 zip）`, okText: "知道了", showCancel: false });
+          }
         } catch (e) {
           showDialog({ title: "备份失败", message: String(e && e.message || e), okText: "知道了", showCancel: false });
         } finally {
@@ -610,6 +813,45 @@ export function renderSettings(view) {
     const restoreBtn = body.querySelector("#set-restore");
     if (restoreBtn) {
       restoreBtn.addEventListener("click", async () => {
+        // 网页版：浏览器文件选择器读 JSON（桌面版走 plugin:dialog 选 zip）
+        if (!window.__TAURI__) {
+          const inp = document.createElement("input");
+          inp.type = "file";
+          inp.accept = ".json,.zip,application/json";
+          inp.onchange = async () => {
+            const file = inp.files && inp.files[0];
+            if (!file) return;
+            const confirmed = await showDialog({
+              title: "确认恢复",
+              message: `恢复将覆盖当前所有数据（备份文件：${file.name}）。\n\n确定继续吗？`,
+              okText: "确认恢复", cancelText: "取消", danger: true,
+            });
+            if (!confirmed) return;
+            restoreBtn.textContent = "恢复中…";
+            restoreBtn.disabled = true;
+            try {
+              const text = await file.text();
+              const data = JSON.parse(text);
+              if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("备份文件格式不对（应为 DeskOverlay 导出的 JSON）");
+              // 整体写盘 → 重读 → 刷新页面。与桌面版恢复同一效果。
+              await invoke("save_state", { state: data });
+              await loadState();
+              await showDialog({
+                title: "恢复完成",
+                message: "数据已恢复，即将刷新页面以应用更改。",
+                okText: "刷新", showCancel: false,
+              });
+              location.reload();
+            } catch (e) {
+              showDialog({ title: "恢复失败", message: String(e && e.message || e), okText: "知道了", showCancel: false });
+            } finally {
+              restoreBtn.textContent = "选择备份文件";
+              restoreBtn.disabled = false;
+            }
+          };
+          inp.click();
+          return;
+        }
         let zipPath = null;
         try {
           const picked = await invoke("plugin:dialog|open", {
@@ -657,6 +899,70 @@ export function renderSettings(view) {
           restoreBtn.textContent = "选择备份文件";
           restoreBtn.disabled = false;
         }
+      });
+    }
+
+    // -------------------- 存储 / 接口密钥分区事件 --------------------
+    // 三个路径分开存：state.settings.paths.{data,project,notesExport}
+    // 「资料保存位置」不是纯前端值 —— 它决定后端读哪个目录的 state.json，
+    // 所以网页版走 set_data_location 写 data-location.json（重启生效）。
+    function bindStoragePane() {
+      const inpData = body.querySelector("#set-path-data");
+      if (!inpData) return; // 不在存储分区
+
+      invoke("data_location").then((info) => {
+        const cur = body.querySelector("#set-path-data-cur");
+        const dir = info && info.dataDir ? String(info.dataDir) : "";
+        if (inpData && !inpData.value) inpData.value = dir;
+        if (cur) {
+          cur.textContent = dir
+            ? `当前生效：${dir}（来源：${info.source || "默认"}）`
+            : "当前生效目录未知";
+        }
+      }).catch(() => {});
+
+      const pick = async (target) => {
+        try {
+          const p = await invoke("pick_folder");
+          if (typeof p === "string" && p) target.value = p;
+        } catch (e) {
+          toast("网页版请直接粘贴绝对路径（桌面版可选目录）");
+        }
+      };
+      body.querySelector("#set-pick-data")?.addEventListener("click", () => pick(inpData));
+      body.querySelector("#set-pick-project")?.addEventListener("click", () => pick(body.querySelector("#set-path-project")));
+      body.querySelector("#set-pick-notes")?.addEventListener("click", () => pick(body.querySelector("#set-path-notes")));
+
+      body.querySelector("#set-path-save")?.addEventListener("click", async () => {
+        if (!state.settings) state.settings = {};
+        const p = {
+          data: String(inpData.value || "").trim(),
+          project: String(body.querySelector("#set-path-project")?.value || "").trim(),
+          notesExport: String(body.querySelector("#set-path-notes")?.value || "").trim(),
+        };
+        state.settings.paths = p;
+        saveState();
+        let note = "";
+        try {
+          const r = await invoke("set_data_location", { dir: p.data });
+          if (r && r.changed) note = "\n资料目录已改，重启服务后生效（工具 → 重启）。";
+        } catch (e) {
+          note = `\n资料目录未能写入：${e && e.message ? e.message : e}`;
+        }
+        // 立刻让 UI 知道当前后端目录
+        try {
+          const info = await invoke("data_location");
+          const cur = body.querySelector("#set-path-data-cur");
+          if (cur && info?.dataDir) cur.textContent = `当前生效：${info.dataDir}（来源：${info.source}）`;
+        } catch (_) {}
+        showDialog({ title: "已保存", message: `存储位置已更新。${note}`, okText: "知道了", showCancel: false });
+      });
+
+      body.querySelector("#set-tianapi-save")?.addEventListener("click", () => {
+        if (!state.settings) state.settings = {};
+        state.settings.tianapiKey = String(body.querySelector("#set-tianapi-key")?.value || "").trim();
+        saveState();
+        toast(state.settings.tianapiKey ? "已保存 Key（「十万为什么」卡可直接用了）" : "已清空 Key");
       });
     }
 

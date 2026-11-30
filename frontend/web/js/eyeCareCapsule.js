@@ -8,25 +8,18 @@
 //   埋进设置页要三次点击；胶囊一次点击即可，且常驻显示当前色温，
 //   用户随时知道屏幕为什么偏暖。
 import { state } from "./state.js";
-import { esc } from "./utils.js";
+import { esc, placeFixedBelow } from "./utils.js";
 import { toast } from "./toast.js";
 import {
   setEyeCare, toggleEyeCare, restoreNativeColor,
   refreshEyeCareStatus, onEyeCareChange, getEyeCareStatus,
 } from "./eyeCare.js";
+import { SCENES, setScene } from "./eyeCareWeb.js";
 import { ICON_EYE } from "./icons.js";
 
 let capsuleEl = null;
 let popEl = null;
 let opened = false;
-
-// 胶囊上显示的档位快捷项（与设置页预设同源，但此处只需一键切换常用值）
-const QUICK_PRESETS = [
-  { id: "office", name: "办公", kelvin: 5500, brightness: 95, contrast: 98 },
-  { id: "read", name: "阅读", kelvin: 4500, brightness: 90, contrast: 95 },
-  { id: "night", name: "夜间", kelvin: 3400, brightness: 82, contrast: 92 },
-  { id: "late", name: "深夜", kelvin: 2700, brightness: 70, contrast: 88 },
-];
 
 /// 胶囊标题：区分三种状态（未开启 / 已生效 / 已开启但未生效）。
 /// 刻意不显示色温数值 —— 胶囊要一眼可读，K 值留给浮层和设置页。
@@ -72,11 +65,9 @@ function renderPopover() {
       : `固定色温 · ${ec?.kelvin ?? 4500}K`;
   }
 
-  // 快捷档位高亮
+  // 情景档位高亮（scene 与护眼互相独立：office=跟随用户主题，其余=整套情景配色）
   popEl.querySelectorAll(".eye-preset").forEach((btn) => {
-    const p = QUICK_PRESETS.find((x) => x.id === btn.dataset.id);
-    const active = !!p && ec?.kelvin === p.kelvin && ec?.brightness === p.brightness && ec?.contrast === p.contrast;
-    btn.classList.toggle("active", active);
+    btn.classList.toggle("active", (state.settings?.scene || "office") === btn.dataset.id);
   });
 
   // 开关按钮文案
@@ -90,10 +81,8 @@ function openPopover() {
   popEl.hidden = false;
   opened = true;
   renderPopover();
-  // 定位在胶囊下方，并夹回视口内（沿用 dashboard 右键菜单的做法）
-  const w = popEl.offsetWidth, h = popEl.offsetHeight;
-  popEl.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
-  popEl.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - h - 8)) + "px";
+  // 定位在胶囊下方（内部已处理 zoom 缩放与视口夹取）
+  placeFixedBelow(popEl, capsuleEl, { gap: 6, align: "right" });
 }
 
 function closePopover() {
@@ -130,18 +119,18 @@ export function initEyeCareCapsule() {
   popEl.hidden = true;
   popEl.innerHTML = `
     <div class="eye-pop-head">
-      <span class="eye-pop-title">${ICON_EYE}全局护眼</span>
+      <span class="eye-pop-title">${ICON_EYE}情景与护眼</span>
       <span class="eye-pop-state" id="eye-pop-state">未开启</span>
     </div>
     <div class="eye-pop-mode" id="eye-pop-mode"></div>
     <div class="eye-pop-presets">
-      ${QUICK_PRESETS.map((p) => `<button class="eye-preset" data-id="${p.id}">${esc(p.name)}</button>`).join("")}
+      ${SCENES.map((p) => `<button class="eye-preset" data-id="${p.id}" title="${esc(p.name)}情景（配色方案，与护眼开关互相独立）">${esc(p.name)}</button>`).join("")}
     </div>
     <div class="eye-pop-actions">
       <button class="btn btn-primary eye-pop-toggle" id="eye-pop-toggle">开启护眼</button>
       <button class="btn eye-pop-restore" id="eye-pop-restore">恢复原色</button>
     </div>
-    <div class="eye-pop-hint">作用于整机所有应用 · 详细设置见「系统设置 → 护眼」</div>`;
+    <div class="eye-pop-hint">情景=配色方案（办公/阅读/夜间/深夜）· 护眼=只调色温 · 详细设置见「系统设置 → 护眼」</div>`;
 
   // 插到番茄钟胶囊右侧（番茄钟可能尚未挂载，则插到提醒区之前）
   const pomoEl = document.getElementById("mc-pomo");
@@ -171,13 +160,9 @@ export function initEyeCareCapsule() {
   });
   popEl.querySelectorAll(".eye-preset").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const p = QUICK_PRESETS.find((x) => x.id === btn.dataset.id);
-      if (!p) return;
-      // 快捷档位同时打开护眼 —— 点档位却不生效会让人困惑
-      await setEyeCare({
-        kelvin: p.kelvin, brightness: p.brightness, contrast: p.contrast,
-        mode: "manual", enabled: true,
-      }, { immediate: true });
+      // 情景切换：只换配色方案（office=还原用户主题），**不再顺带开护眼** ——
+      // YG 反馈：情景应该独立于护眼，非护眼模式下切情景也要有变化。
+      setScene(btn.dataset.id);
       renderPopover();
     });
   });

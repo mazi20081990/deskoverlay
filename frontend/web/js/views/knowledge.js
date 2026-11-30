@@ -9,30 +9,55 @@ import { showDialog } from "./common.js";
 import { ICON_SEARCH, ICON_AI } from "../icons.js";
 
 const STYLE = `
-.kb-wrap{display:flex;flex-direction:column;gap:12px;height:100%;min-height:0}
+.kb-wrap{display:grid;grid-template-columns:1fr 300px;gap:12px;height:100%;min-height:0}
+.kb-main{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0}
 .kb-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .kb-bar .spacer{flex:1}
-.kb-status{font-size:12px;color:var(--muted,#8b929d)}
+.kb-status{font-size:12px;color:var(--text-dim,#8b929d)}
 .kb-status.ready{color:#5ec27a}.kb-status.building{color:#e3b341}
 .kb-cfg{display:grid;grid-template-columns:1fr;gap:8px;padding:12px;border-radius:12px;
-  border:1px solid var(--line,#3a3f4a);background:var(--card,#252a34)}
-.kb-cfg label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted,#9aa0aa)}
-.kb-cfg input{flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--line,#3a3f4a);
-  background:var(--input-bg,#1e222b);color:var(--text,#e8eaed);font-size:13px}
+  border:1px solid var(--border,#3a3f4a);background:var(--bg-panel,#252a34)}
+.kb-cfg label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim,#9aa0aa)}
+.kb-cfg input{flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#3a3f4a);
+  background:var(--bg-input,#1e222b);color:var(--text,#e8eaed);font-size:13px}
 .kb-chat{flex:1;min-height:140px;overflow:auto;display:flex;flex-direction:column;gap:12px;
-  padding:12px;border-radius:12px;border:1px solid var(--line,#3a3f4a)}
+  padding:12px;border-radius:12px;border:1px solid var(--border,#3a3f4a)}
 .kb-msg{max-width:92%;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
 .kb-msg.q{align-self:flex-end;background:#2b5bd0;color:#fff}
-.kb-msg.a{align-self:flex-start;background:var(--card,#252a34);color:var(--text,#e8eaed)}
-.kb-msg.a .kb-srcs{margin-top:10px;padding-top:8px;border-top:1px solid var(--line,#3a3f4a);font-size:11px;color:var(--muted,#8b929d)}
+.kb-msg.a{align-self:flex-start;background:var(--bg-panel,#252a34);color:var(--text,#e8eaed)}
+.kb-msg.a .kb-srcs{margin-top:10px;padding-top:8px;border-top:1px solid var(--border,#3a3f4a);font-size:11px;color:var(--text-dim,#8b929d)}
 .kb-src{display:block;padding:3px 0;color:#7ab0ff;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kb-src:hover{text-decoration:underline}
 .kb-src::before{content:"▸ ";color:#5ec27a}
 .kb-composer{display:flex;gap:8px;align-items:flex-end}
 .kb-composer textarea{flex:1;min-height:44px;max-height:140px;resize:none;padding:10px;border-radius:10px;
-  border:1px solid var(--line,#3a3f4a);background:var(--input-bg,#1e222b);color:var(--text,#e8eaed);font-size:13px}
-.kb-empty{color:var(--muted,#8b929d);font-size:13px;text-align:center;padding:24px}
-.kb-thinking{color:var(--muted,#8b929d);font-style:italic}
+  border:1px solid var(--border,#3a3f4a);background:var(--bg-input,#1e222b);color:var(--text,#e8eaed);font-size:13px}
+.kb-empty{color:var(--text-dim,#8b929d);font-size:13px;text-align:center;padding:24px}
+.kb-thinking{color:var(--text-dim,#8b929d);font-style:italic}
+/* ── 右栏：知识库文件列表（稍窄，只放文件） ── */
+.kb-side{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0;
+  border:1px solid var(--border,#3a3f4a);border-radius:12px;padding:10px;background:var(--bg-panel,#252a34)}
+.kb-side-head{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text,#e8eaed);
+  flex:0 0 auto;min-height:20px}
+/* ⛔ 头部图标必须钉死尺寸：SVG 在无约束的 flex 容器里会撑满整栏，渲染成一个巨大黑圆 */
+.kb-side-head svg{width:14px;height:14px;flex:0 0 auto}
+.kb-side-head .kb-side-count{margin-left:auto;font-size:11px;font-weight:400;color:var(--text-dim,#8b929d)}
+.kb-side-search{padding:7px 9px;border-radius:8px;border:1px solid var(--border,#3a3f4a);
+  background:var(--bg-input,#1e222b);color:var(--text,#e8eaed);font-size:12px;flex:0 0 auto}
+/* ⛔ flex:1 + overflow:auto 的滚动区里，子项默认 flex-shrink:1 会被压扁重叠 —— 必须禁止收缩 */
+.kb-filelist{flex:1 1 0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:2px;min-height:0}
+.kb-file{flex:0 0 auto;min-width:0;padding:7px 9px;border-radius:8px;cursor:pointer;font-size:12px;
+  color:var(--text,#e8eaed);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4}
+.kb-file:hover{background:var(--bg-input,#1e222b)}
+.kb-file.active{background:#2b5bd033;color:#7ab0ff}
+.kb-file .kb-file-rel{display:block;font-size:10px;color:var(--text-dim,#8b929d);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.kb-side-empty{color:var(--text-dim,#8b929d);font-size:12px;text-align:center;padding:20px;flex:0 0 auto}
+/* 窄屏（浮层宽度不足时右栏折叠到底部） */
+@media (max-width: 1000px){
+  .kb-wrap{grid-template-columns:1fr}
+  .kb-side{max-height:220px}
+}
 `;
 
 // 从 API Key 里推断 baseUrl（用户可能只填了 key）
@@ -62,40 +87,79 @@ export function renderKnowledge(view) {
 
   el.insertAdjacentHTML("beforeend", `
     <div class="kb-wrap">
-      <div class="kb-bar">
-        <span class="kb-status" id="kb-status">索引状态：检查中…</span>
-        <span class="spacer"></span>
-        <button class="btn-ghost" id="kb-rebuild">重建索引</button>
-        <button class="btn-ghost" id="kb-cfg-toggle">配置</button>
-      </div>
-      <div class="kb-cfg" id="kb-cfg" style="display:none">
-        <label>知识库路径<input id="kb-path" spellcheck="false" /></label>
-        <label>API 地址<input id="kb-url" placeholder="https://api.deepseek.com" spellcheck="false" /></label>
-        <label>模型<input id="kb-model" placeholder="deepseek-chat" spellcheck="false" /></label>
-        <label>API Key<input id="kb-key" type="password" placeholder="sk-…（与基金管家 AI 共用）" autocomplete="off" /></label>
-        <div class="nas-bar" style="display:flex;gap:8px">
-          <button class="btn-primary" id="kb-save">保存配置</button>
-          <span class="kb-status">Key 只存本机，不上传</span>
+      <div class="kb-main">
+        <div class="kb-bar">
+          <span class="kb-status" id="kb-status">索引状态：检查中…</span>
+          <span class="spacer"></span>
+          <button class="btn-ghost" id="kb-rebuild">重建索引</button>
+          <button class="btn-ghost" id="kb-cfg-toggle">配置</button>
+        </div>
+        <div class="kb-cfg" id="kb-cfg" style="display:none">
+          <label>知识库路径<input id="kb-path" spellcheck="false" /></label>
+          <label>排除文件夹<input id="kb-exclude" placeholder="如：归档, 私密, node_modules" spellcheck="false" /></label>
+          <label>API 地址<input id="kb-url" placeholder="https://api.deepseek.com" spellcheck="false" /></label>
+          <label>模型<input id="kb-model" placeholder="deepseek-chat" spellcheck="false" /></label>
+          <label>API Key<input id="kb-key" type="password" placeholder="sk-…（与基金管家 AI 共用）" autocomplete="off" /></label>
+          <div class="nas-bar" style="display:flex;gap:8px">
+            <button class="btn-primary" id="kb-save">保存配置</button>
+            <span class="kb-status">Key 只存本机，不上传；排除文件夹按名字过滤（逗号分隔），保存后自动重建索引</span>
+          </div>
+        </div>
+        <div class="kb-chat" id="kb-chat">
+          <div class="kb-empty">问一个知识库里的问题，例如「CIGS 薄膜光伏的减碳效益有哪些？」</div>
+        </div>
+        <div class="kb-composer">
+          <textarea id="kb-q" placeholder="输入问题，Enter 直接发送，Shift+Enter 换行…"></textarea>
+          <button class="btn-primary" id="kb-send">${ICON_AI} 问</button>
         </div>
       </div>
-      <div class="kb-chat" id="kb-chat">
-        <div class="kb-empty">问一个知识库里的问题，例如「CIGS 薄膜光伏的减碳效益有哪些？」</div>
-      </div>
-      <div class="kb-composer">
-        <textarea id="kb-q" placeholder="输入问题，Ctrl+Enter 发送…"></textarea>
-        <button class="btn-primary" id="kb-send">${ICON_AI} 问</button>
-      </div>
+      <aside class="kb-side">
+        <div class="kb-side-head">${ICON_SEARCH}知识库文件<span class="kb-side-count" id="kb-file-count"></span></div>
+        <input class="kb-side-search" id="kb-file-filter" placeholder="按文件名过滤…" spellcheck="false" />
+        <div class="kb-filelist" id="kb-filelist">
+          <div class="kb-side-empty">加载中…</div>
+        </div>
+      </aside>
     </div>
   `);
 
   const $ = (id) => el.querySelector("#" + id);
   const chat = $("kb-chat");
 
+  // ── 右栏：知识库文件清单（可过滤、点开读全文） ──
+  let kbFiles = [];
+  function renderFileList() {
+    const kw = ($("kb-file-filter").value || "").trim().toLowerCase();
+    const list = kw ? kbFiles.filter((f) => (f.title + " " + f.rel).toLowerCase().includes(kw)) : kbFiles;
+    $("kb-file-count").textContent = `${list.length} 篇`;
+    const box = $("kb-filelist");
+    if (!list.length) { box.innerHTML = `<div class="kb-side-empty">${kw ? "没有匹配的文件" : "知识库为空或未配置"}</div>`; return; }
+    box.innerHTML = list.map((f, i) =>
+      `<div class="kb-file" data-i="${i}" title="${esc(f.path)}">${esc(f.title)}<span class="kb-file-rel">${esc(f.rel)}</span></div>`).join("");
+    box.querySelectorAll(".kb-file").forEach((n) => {
+      n.addEventListener("click", async () => {
+        const f = list[Number(n.dataset.i)];
+        try {
+          const full = await invoke("kb_read_file", { path: f.path });
+          await showDialog({ title: f.title, message: full.slice(0, 6000), okText: "关闭", showCancel: false });
+        } catch (e) { toast("读取失败：" + (typeof e === "string" ? e : e.message)); }
+      });
+    });
+  }
+  invoke("kb_list_files", { limit: 2000 }).then((files) => {
+    kbFiles = Array.isArray(files) ? files : [];
+    renderFileList();
+  }).catch(() => {
+    $("kb-filelist").innerHTML = `<div class="kb-side-empty">文件列表不可用</div>`;
+  });
+  $("kb-file-filter").addEventListener("input", renderFileList);
+
   // 读知识库配置 + 索引状态
   invoke("kb_load_config").then((c) => {
     if (!c) return;
     kbCfg = { ...kbCfg, ...c };
     $("kb-path").value = kbCfg.vaultPath || "";
+    $("kb-exclude").value = Array.isArray(kbCfg.excludeDirs) ? kbCfg.excludeDirs.join(", ") : "";
   }).catch(() => {});
 
   // 读 AI 配置（复用 fund.ai）
@@ -137,6 +201,9 @@ export function renderKnowledge(view) {
 
   $("kb-save").addEventListener("click", async () => {
     kbCfg.vaultPath = $("kb-path").value.trim();
+    // 排除文件夹：逗号/中文逗号分隔；系统内置排除（.obsidian/.git 等）后端已带，无需重复填
+    kbCfg.excludeDirs = $("kb-exclude").value
+      .split(/[,，]/).map((s) => s.trim()).filter(Boolean);
     ai.baseUrl = normalizeUrl($("kb-url").value);
     ai.model = $("kb-model").value.trim() || "deepseek-chat";
     ai.apiKey = $("kb-key").value.trim();
@@ -154,7 +221,8 @@ export function renderKnowledge(view) {
 
   const $q = $("kb-q");
   $q.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); }
+    // Enter 直接发送（Shift+Enter / Ctrl+Enter 换行，符合聊天软件习惯）
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); }
   });
   $("kb-send").addEventListener("click", ask);
 

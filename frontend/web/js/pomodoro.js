@@ -85,6 +85,9 @@ function subText() {
 }
 
 function renderCapsule() {
+  // 卡片版「专注计时」也会调用 start/pause（见 extraCards.js 的 Pomodoro 导出），
+  // 若在 initPomodoro 之前触发，顶部胶囊还不存在 —— 直接返回，别让 state 更新变成异常。
+  if (!pomoEl) return;
   const p = state.pomodoro;
   const timeEl = pomoEl.querySelector(".pomo-time");
   const subEl = pomoEl.querySelector(".pomo-sub");
@@ -431,3 +434,15 @@ export function initPomodoro() {
   renderCapsule();
   Heartbeat.on(tick);
 }
+
+// 供桌面卡片调用（卡片库「专注计时」卡）：卡片只读 state.pomodoro 画大表盘，
+// 但开始/暂停/跳过必须走这里的内部实现 —— 否则胶囊不会跟着刷新（踩过）。
+// ⛔ 不要给卡片另写一套计时器，两边会各自 advance，专注轮数翻倍。
+export const Pomodoro = {
+  get remainMs() { return remainMs(); },
+  get fullMs() { return fullMs(); },
+  modeName: () => MODE_NAME[state.pomodoro.mode] || "专注",
+  toggle,                                   // 开始 / 暂停
+  skip: () => advance(false),               // 跳过本段（不计完成）
+  setMode,                                  // focus | short | long
+};
