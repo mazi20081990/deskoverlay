@@ -378,6 +378,7 @@ export function renderKnowledge(view) {
       // 3) 流式调用 DeepSeek
       streamId = "kb-" + Date.now();
       let answer = "";
+      let streamError = "";
       const parser = makeSseParser((chunk) => {
         answer += chunk;
         bodyEl.textContent = answer;
@@ -386,8 +387,9 @@ export function renderKnowledge(view) {
       unlisten = await listen("fund-ai://stream", (p) => {
         if (!p || p.id !== streamId) return;
         if (p.chunk) parser.feed(p.chunk);
+        if (p.error) streamError = String(p.error);
         if (p.done) {
-          if (!answer.trim()) bodyEl.textContent = "模型未返回内容：" + (parser.error || "请检查 API Key 与模型设置");
+          if (!answer.trim()) bodyEl.textContent = "模型未返回内容：" + (streamError || parser.error || "请检查 API Key 与模型设置");
           cleanup();
         }
       });

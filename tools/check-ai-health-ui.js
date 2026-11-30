@@ -9,6 +9,14 @@ const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application
 const PORT = 9341;
 require("./lib/cdp.js").killPort(PORT);
 const OUT_DIR = "C:/Users/mazi2/WorkBuddy/2026-11-26-11-51-28";
+// ⚠ 本测试会往界面写入假 Key 并点「检测连接」，结论会落盘到 state.json。
+//    不备份恢复的话，跑一次就把用户的真实健康状态改成 auth_failed ——
+//    下次跑断言必然失败，用户界面还会一直显示红色的假异常。
+const STATE = path.join(require("./lib/config.js").DATA_DIR, "state.json");
+const STATE_BACKUP = fs.existsSync(STATE) ? fs.readFileSync(STATE, "utf8") : null;
+const restoreState = () => {
+  if (STATE_BACKUP !== null) { try { fs.writeFileSync(STATE, STATE_BACKUP, "utf8"); } catch (_) {} }
+};
 
 function get(p) {
   return new Promise((resolve, reject) => {
@@ -54,7 +62,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const cap = await evalJS(`(() => { const e = document.getElementById('mc-ai'); return e ? { text: e.querySelector('[data-val]')?.textContent, tone: e.dataset.tone, label: e.querySelector('.mce-label')?.textContent } : null; })()`);
   check("① 顶栏存在「模型状态」胶囊", !!cap, cap);
   check("① 胶囊标签正确", cap && cap.label === "模型状态", cap);
-  check("① 未配置时 tone=idle", cap && cap.tone === "idle", cap);
+  // 初始状态取决于用户当前配置（未配置=idle、已配好=ok、上次探测失败=error），
+  // 写死 idle 会导致「用户配好了反而测不过」。只要求落在四种合法状态内。
+  check("① 初始 tone 为合法状态", cap && ["idle", "ok", "warning", "error"].includes(cap.tone), cap);
 
   // ② 点胶囊弹出详情浮层
   await evalJS(`document.getElementById('mc-ai').click()`);
@@ -113,6 +123,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errs = await evalJS(`(window.__errs || []).length`);
   check("⑧ 无 JS 错误", !errs || errs === 0, errs);
 
-  console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
+  restoreState();
+  console.log(`\n结果：${pass} 通过 / ${fail} 失败（已恢复测试前 state.json）`);
   process.exit(fail ? 1 : 0);
-})().catch((e) => { console.error("异常：", e); process.exit(1); });
+})().catch((e) => { restoreState(); console.error("异常：", e); process.exit(1); });

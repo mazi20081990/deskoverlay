@@ -165,6 +165,7 @@ const impl = {
     const id = a.streamId || "s" + Date.now();
     const controller = new AbortController();
     STREAM_CANCEL.set(id, controller);
+    let streamErr = "";
     (async () => {
       try {
         const r = await fetch(a.url, {
@@ -175,40 +176,30 @@ const impl = {
         });
         if (!r.ok) {
           const txt = (await r.text()).slice(0, 500);
-          emit("fund-ai://stream", { id, error: `HTTP ${r.status}: ${txt}` });
-          emit("fund-ai://stream", { id, done: true });
+          // 与 Rust 一致：error 与 done 合并成一个事件，否则订阅方在 done 时读不到 error
+          emit("fund-ai://stream", { id, done: true, error: `HTTP ${r.status}: ${txt}` });
           return;
         }
+        // ⚠ 协议必须与 Rust src-tauri/src/http.rs::post_stream_blocking 完全一致：
+        //   推「原始 SSE 文本行」，由前端 createStreamParser / makeSseParser 统一解析。
+        //   曾经这里先把 data: 解析成纯文本 chunk 再推，而桌面版推的是原始行 ——
+        //   前端按原始行设计，纯文本全被丢弃，表现为「体检正常但问答永远空」。
         const decoder = new TextDecoder("utf-8");
-        let carry = "";
+        let pending = "";
         for await (const buf of r.body) {
-          carry += decoder.decode(buf, { stream: true });
-          let i;
-          while ((i = carry.indexOf("\n")) >= 0) {
-            const line = carry.slice(0, i).trim();
-            carry = carry.slice(i + 1);
-            if (!line.startsWith("data:")) continue;
-            const data = line.slice(5).trim();
-            if (data === "[DONE]") continue;
-            let j;
-            try { j = JSON.parse(data); } catch (_) { continue; }
-            if (j.error) {
-              emit("fund-ai://stream", { id, error: String(j.error.message || j.error.code || "接口报错") });
-              continue;
-            }
-            const ch = Array.isArray(j.choices) ? j.choices[0] : null;
-            const d = ch && ch.delta;
-            if (!d) continue;
-            let piece = d.content;
-            if (Array.isArray(piece)) piece = piece.map((p) => (typeof p === "string" ? p : (p && p.text) || "")).join("");
-            if (typeof piece === "string" && piece) emit("fund-ai://stream", { id, chunk: piece });
+          pending += decoder.decode(buf, { stream: true });
+          // 攒到 SSE 事件边界或 512 字节再发，避免逐 token 把事件通道打满（与 Rust 同策略）
+          if (/(^|\n)\r?\n/.test(pending) || pending.length >= 512) {
+            emit("fund-ai://stream", { id, chunk: pending });
+            pending = "";
           }
         }
+        if (pending) emit("fund-ai://stream", { id, chunk: pending });
       } catch (e) {
-        if (e.name !== "AbortError") emit("fund-ai://stream", { id, error: String(e.message || e) });
+        if (e.name !== "AbortError") streamErr = String(e.message || e);
       } finally {
         STREAM_CANCEL.delete(id);
-        emit("fund-ai://stream", { id, done: true });
+        emit("fund-ai://stream", { id, done: true, error: streamErr || undefined });
       }
     })();
     return null;
