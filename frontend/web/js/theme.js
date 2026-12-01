@@ -227,6 +227,14 @@ function resolveScheme(scheme) {
 //   命令缺失（旧后端/浏览器 dev）或预处理失败时回退原 data URL 链路。
 async function resolveBackdropUrl(cfg) {
   if (cfg.background.type !== "image" || !cfg.background.imageRef) return "";
+  // 浏览器预览模式：没有 Tauri 对话框，设置页用 <input type=file> 选图，
+  // 结果以 dataURL 存在 localStorage（不写进 state.json，避免几 MB 的图片撑大存档）。
+  // imageRef 作为键，换了图或换了机器就自然失效，回落到下面的文件链路。
+  try {
+    const localRef = localStorage.getItem("do.bgRef");
+    const localData = localStorage.getItem("do.bgDataUrl");
+    if (localRef && localData && localRef === cfg.background.imageRef) return localData;
+  } catch (_) { /* 隐私模式/超限 → 忽略 */ }
   try {
     const p = await invoke("prepare_wallpaper", { path: cfg.background.imageRef });
     if (p && p.ok && p.assetUrl) return p.assetUrl;

@@ -53,12 +53,11 @@ const CARDS = [
   // ⛔ 不要再把 module 指到 dashboard：点一下整卡就跳到「待办事项」浮层，用户以为四象只是待办的快捷方式
   //    （YG 2026-11-26 反馈）。它的定位是「待办数据的另一种看法」，点象限只在原地展开明细，不去别处。
   { id: "quad",     module: "quad",        title: "四象分析", kind: "quad",     span: 2, row: 1, space: "work", icon: ICON_KANBAN },
-  // 项目管理（YG 2026-11-29）：替换原 NAS / 桌面收纳 / 知识库问答三张卡。
-  // 三张卡共用一个模块页，但各自有独立视图：清单进度 / 资料分类比对 / 齐套率。
-  // 4+2+2 = 8 格，正好接上原 2+2+4，工作桌仍是 24 格一屏。
-  { id: "project",         module: "project", title: "项目管理清单", kind: "project",         span: 4, row: 1, space: "work" },
-  { id: "projectDocs",     module: "project", title: "项目资料比对", kind: "projectDocs",     span: 2, row: 1, space: "work" },
-  { id: "projectProgress", module: "project", title: "项目进度",     kind: "projectProgress", span: 2, row: 1, space: "work" },
+  // 项目管理（2026-12-01 拆成三个独立页）：清单设定 / 资料对比 / 进度统计。
+  // 三张卡各自打开自己的模块页，不再共用同一个窗口。
+  { id: "project",         module: "project",         title: "项目管理清单", kind: "project",         span: 4, row: 1, space: "work" },
+  { id: "projectDocs",     module: "projectDocs",     title: "项目资料比对", kind: "projectDocs",     span: 2, row: 1, space: "work" },
+  { id: "projectProgress", module: "projectProgress", title: "项目进度",     kind: "projectProgress", span: 2, row: 1, space: "work" },
   // ⚠ NAS / 知识库问答 / 桌面收纳的卡片与底部任务栏入口已移除（YG 2026-11-29），
   //   仍可从顶部模块标签进入，功能没删，只是不再占工作桌卡片位。
   // ---- 生活桌 ----
@@ -71,6 +70,9 @@ const CARDS = [
   // 心灵毒鸡汤（YG 2026-11-26）：每日诗词的姊妹卡，卡头三档 毒鸡汤 / 段子 / 为什么。
   { id: "poison",   module: "poison",      title: "心灵毒鸡汤", kind: "poison", span: 1, row: 1, space: "life", icon: ICON_SPARK },
   { id: "fund",     module: "fund",        title: "基金管家",   kind: "fundchart", span: 1, row: 1, space: "life" },
+  // 系统状态（2026-12-01 用户要求）：原来浮在右下角的 HUD 一直挡操作，
+  // 改成生活桌上的一张普通卡（2 格），数据仍取任务栏的 CPU/内存/磁盘读数。
+  { id: "sysstat",  module: "sysstat",     title: "系统状态",   kind: "sysstat",  span: 2, row: 1, space: "life", icon: ICON_GRID },
   // ⛔ 天气卡已删（2026-11-26 要求挪到顶部时钟条，见 views/weather.js 的 initTopbarWeather）。
   // ⛔ 独立的「电台」卡也不再单独占位：已合并进上面的 music 卡（卡头切「播放器 / 电台」）。
   // ⛔ 签到积分卡已删（2026-11-26 YG 明确要求：能力做不实、弹窗扰人）。别加回来。
@@ -95,7 +97,7 @@ const TASKBAR_ONLY = new Set(["settings", "nas", "knowledge", "deskorganize"]);
 // 其余模块（待办 / 音乐 / 设置 / 备忘 等）仍走浮层 overlay。
 // ⛔ 本地 11-26 那版是「整页浮层」（PAGE_MODULES），效果类似但会留遮罩层；
 //    这里统一改用公司端的原地切换，比浮层更接近「像知识库一样切窗口」的要求。
-const IN_PLACE_MODULES = new Set(["nas", "knowledge", "deskorganize", "fund", "project"]);
+const IN_PLACE_MODULES = new Set(["nas", "knowledge", "deskorganize", "fund", "project", "projectDocs", "projectProgress"]);
 
 // -------------------- 双桌面（工作 / 生活） --------------------
 // 切换必须**原地换画面** —— 点一下，整块网格换成另一张桌面的卡片，绝不弹浮层。
@@ -159,7 +161,7 @@ const moduleIcon = (id) => MODULE_BY_ID.get(id)?.icon || ICON_GRID;
 //             （点击只做一次实时刷新）。
 //   poem / poison / weather → 卡片本体即内容，无浮层（右上角刷新按钮换数据）。
 // ⛔ 不加这个集合，cardList() 的 MODULE_BY_ID.has() 过滤会把它们当「模块已删」丢掉。
-const CARDLESS_MODULES = new Set(["quad", "poem", "poison"]);
+const CARDLESS_MODULES = new Set(["quad", "poem", "poison", "sysstat"]);
 
 // -------------------- 卡片尺寸（用户可调）--------------------
 // 需求：「每个卡片都能改变大小」。实现为编辑模式下拖右下角把手，吸附到网格。
@@ -374,10 +376,24 @@ let overlayBody = null;
 let overlayView = null;
 let overlayModuleId = null;
 
+// 内置模块页统一返回按钮（2026-12-01 用户要求）：
+// 侧栏「首页」太像导航项，进到模块页后看不出怎么退回桌面。
+// 返回按钮挂在渲染壳上，所有模块页（原地切换 / 浮层）都有，渲染器无需改。
+function backButtonHTML() {
+  return `<button type="button" class="view-back" data-view-back aria-label="返回桌面"><span aria-hidden="true">←</span>返回桌面</button>`;
+}
+function bindBackButton(root) {
+  root.querySelector("[data-view-back]")?.addEventListener("click", () => {
+    if (isPageOpen()) closeInPlace();
+    else closeModule();
+  });
+}
+
 class OverlayView {
   // 与 app.js 的 View 接口保持一致的极简壳：渲染器只用 header / body / onDestroy。
   constructor(root, moduleId) {
-    root.innerHTML = `<div class="view"><div class="view-header"></div><div class="view-body"></div></div>`;
+    root.innerHTML = `${backButtonHTML()}<div class="view"><div class="view-header"></div><div class="view-body"></div></div>`;
+    bindBackButton(root);
     this.moduleId = moduleId;
     this.header = root.querySelector(".view-header");
     this.body = root.querySelector(".view-body");
@@ -444,7 +460,8 @@ export function openModule(id) {
     VIEW_RENDERERS[id](overlayView);
   } catch (e) {
     console.warn("[workspace] 模块渲染失败：", id, e);
-    overlayBody.innerHTML = `<div class="dash-empty">模块加载失败：${esc(String(e && e.message || e))}</div>`;
+    overlayBody.innerHTML = `${backButtonHTML()}<div class="dash-empty">模块加载失败：${esc(String(e && e.message || e))}</div>`;
+    bindBackButton(overlayBody);
   }
   requestAnimationFrame(() => {
     overlayView?.restoreScroll();
@@ -538,7 +555,8 @@ function openInPlace(id) {
     VIEW_RENDERERS[id](pageView);
   } catch (e) {
     console.warn("[workspace] 模块页渲染失败：", id, e);
-    pageEl.innerHTML = `<div class="dash-empty">模块加载失败：${esc(String(e && e.message || e))}</div>`;
+    pageEl.innerHTML = `${backButtonHTML()}<div class="dash-empty">模块加载失败：${esc(String(e && e.message || e))}</div>`;
+    bindBackButton(pageEl);
   }
   requestAnimationFrame(() => pageView?.restoreScroll());
   // 桌面切换器隐藏（网格都不可见，切桌面没有意义）
@@ -671,6 +689,19 @@ function cardShell(cfg) {
   }
   // 每日诗词 / 电台：无浮层卡 —— 标题栏只放刷新按钮（extra），无展开键。
   // 卡片本体就是内容，点卡片不弹任何面板。
+  // 系统状态卡：不打开任何模块（data-no-open），卡内只读任务栏读数
+  if (cfg.kind === "sysstat") {
+    return `<section class="widget widget--multi widget--sysstat ${cls}" data-card="${cfg.id}" data-module="${mod}" data-no-open>
+      <div class="widget__title">
+        ${removeBtnHTML()}
+        <span class="widget__icon">${icon}</span>
+        <span class="widget__name">${esc(cfg.title)}</span>
+        <span class="widget__extra" data-extra>实时</span>
+      </div>
+      <div class="widget__body" data-body>${skeletonHTML()}</div>
+      ${resizeHandleHTML()}
+    </section>`;
+  }
   if (cfg.kind === "poem") {
     return `<section class="widget widget--multi ${cls}" data-card="${cfg.id}" data-module="${mod}">
       <div class="widget__title">
@@ -1693,6 +1724,33 @@ function renderBadges() {
   }
 }
 
+// 系统状态卡：进度条读数与底部任务栏同源，不额外发请求。
+// 任务栏每秒刷新，这里 2 秒跟一次即可（纯文本 + 一条宽度，开销极小）。
+let sysStatTimer = 0;
+function renderSysStatCard() {
+  const el = cardEl("sysstat");
+  if (!el) return;
+  // 首次渲染后自建 2s 心跳；卡片不在时下一拍直接 return，开销可忽略
+  if (!sysStatTimer) sysStatTimer = setInterval(renderSysStatCard, 2000);
+  const body = el.querySelector("[data-body]");
+  if (!body) return;
+  const read = (id) => {
+    const t = document.getElementById(id)?.textContent || "";
+    const n = parseInt(t, 10);
+    return isNaN(n) ? null : Math.max(0, Math.min(100, n));
+  };
+  const rows = [
+    { name: "处理器", v: read("tb-cpu-val"), color: "linear-gradient(90deg,#2f7fe0,#5aa9ef)" },
+    { name: "内存", v: read("tb-ram-val"), color: "linear-gradient(90deg,#16a97a,#46e0b6)" },
+    { name: "磁盘", v: read("tb-disk-val"), color: "linear-gradient(90deg,#3b82f6,#22d3ee)" },
+  ];
+  body.innerHTML = `<div class="sysstat">${rows.map((r) => `
+    <div class="sysstat-row">
+      <div class="sysstat-label"><span>${r.name}</span><b>${r.v == null ? "--" : r.v + "%"}</b></div>
+      <div class="sysstat-track"><i style="width:${r.v == null ? 0 : Math.max(2, r.v)}%;background:${r.color}"></i></div>
+    </div>`).join("")}</div>`;
+}
+
 function renderAllCards() {
   renderTasksCard();
   renderNotesCard();
@@ -1705,6 +1763,7 @@ function renderAllCards() {
   renderPoisonCard(cardEl("poison"));
   renderFundCard();
   renderProjectCards();
+  renderSysStatCard();
   EXTRA_IDS.forEach(renderExtraCard);
   renderBadges();
 }
@@ -2836,6 +2895,7 @@ function repaintCard(id) {
     case "poem": renderPoemCard(cardEl("poem")); break;
     case "poison": renderPoisonCard(cardEl("poison")); break;
     case "fund": renderFundCard(); break;
+    case "sysstat": renderSysStatCard(); break;
     case "project": case "projectDocs": case "projectProgress": renderProjectCards(); break;
     default:
       if (EXTRA_IDS.includes(id)) renderExtraCard(id);

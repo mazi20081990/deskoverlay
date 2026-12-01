@@ -1138,7 +1138,29 @@ export function renderSettings(view) {
           }).catch(() => null);
           path = typeof picked === "string" && picked ? picked : null;
         } catch (_) { path = null; }
-        if (!path) return;
+        if (!path) {
+          // 浏览器预览模式回退：dev-server 没有 Tauri 对话框，改用 <input type=file>。
+          // 读成 dataURL 存 localStorage，theme.js 的 resolveBackdropUrl 会优先取它。
+          const inp = document.createElement("input");
+          inp.type = "file";
+          inp.accept = "image/*";
+          inp.addEventListener("change", () => {
+            const f = inp.files && inp.files[0];
+            if (!f) return;
+            const rd = new FileReader();
+            rd.addEventListener("load", async () => {
+              try {
+                localStorage.setItem("do.bgDataUrl", String(rd.result || ""));
+                localStorage.setItem("do.bgRef", f.name);
+              } catch (_) { /* 超出 localStorage 容量：仅本次预览 */ }
+              await Theme.setBackground({ type: "image", imageRef: f.name });
+              renderBody();
+            });
+            rd.readAsDataURL(f);
+          });
+          inp.click();
+          return;
+        }
         await Theme.setBackground({ imageRef: path });
         renderBody();
       });

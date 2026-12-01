@@ -95,7 +95,8 @@ async function main() {
   const eng = await add("光伏路灯示范工程", "eng");
   const coop = await add("碲化镉瓦合作", "coop");
   check("三个项目均已建立", [rd, eng, coop], coop.tabs === rd.tabs + 2 && eng.tabs === rd.tabs + 1);
-  check("研发/工程/合作清单条数各不相同", [rd.rows, eng.rows, coop.rows], rd.rows === 19 && eng.rows === 23 && coop.rows === 17);
+  // 2026-12-01：工程补「付款/回款节点表」、合作补「关键节点期限表」，各 +1
+  check("研发/工程/合作清单条数各不相同", [rd.rows, eng.rows, coop.rows], rd.rows === 19 && eng.rows === 24 && coop.rows === 18);
   check("阶段数按类型区分", [rd.stages, eng.stages, coop.stages], rd.stages === 5 && eng.stages === 6 && coop.stages === 5);
 
   // 4. 切换项目：清单随类型变化
@@ -108,7 +109,7 @@ async function main() {
   }
   const switched = await evalJS(`({rows:document.querySelectorAll('[data-pj2-check]').length,
     active:document.querySelector('[data-pj2-tab].is-active .pj2-tab__name')?.textContent})`);
-  check("切换项目后加载对应类型清单", switched, switched.rows === 23 && switched.active === "光伏路灯示范工程");
+  check("切换项目后加载对应类型清单", switched, switched.rows === 24 && switched.active === "光伏路灯示范工程");
 
   // 5. 目录扫描 + 手动覆盖进度
   await evalJS(`(() => { const d=document.querySelector('[data-pj2-dir]'); d.value=${JSON.stringify(PROJ_DOCS)};

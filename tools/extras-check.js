@@ -65,19 +65,12 @@ async function main() {
       await sleep(350);
     }
 
-    // 1. 表头胶囊：世界时钟 / 喝水（专注、搜索、久坐、待办已因重复删除）
-    const caps = await evalJS(`(()=>{const ids=['mc-world','mc-water'];
+    // 1. 表头胶囊：只剩世界时钟（喝水 2026-12-01 用户要求删除；专注/搜索/久坐/待办早前已删）
+    const caps = await evalJS(`(()=>{const ids=['mc-world'];
       return ids.map(id=>{const e=document.getElementById(id);return {id,ok:!!e,val:e?.querySelector('[data-val]')?.textContent||''}})})()`);
-    check("表头2胶囊存在且有数值", caps, caps.every((c) => c.ok) && caps.every((c) => c.val && c.val !== "—"));
-    const gone = await evalJS(`['mc-focus','mc-search','mc-sedentary','mc-todo'].filter(id=>!!document.getElementById(id))`);
-    check("重复胶囊已删除", gone, Array.isArray(gone) && gone.length === 0);
-
-    // 2. 喝水胶囊：点击 +1
-    const w0 = await evalJS(`document.querySelector('#mc-water [data-val]').textContent`);
-    await evalJS(`document.getElementById('mc-water').click()`);
-    await sleep(250);
-    const w1 = await evalJS(`document.querySelector('#mc-water [data-val]').textContent`);
-    check("喝水打卡+1", { w0, w1 }, w1 !== w0 && /杯/.test(w1));
+    check("表头世界时钟胶囊存在且有数值", caps, caps.every((c) => c.ok) && caps.every((c) => c.val && c.val !== "—"));
+    const gone = await evalJS(`['mc-focus','mc-search','mc-sedentary','mc-todo','mc-water'].filter(id=>!!document.getElementById(id))`);
+    check("重复/已删胶囊不存在", gone, Array.isArray(gone) && gone.length === 0);
 
     // 4. 世界时钟：点开是菜单（不是点一下就换）
     const g0 = await evalJS(`document.querySelector('#mc-world [data-val]').textContent`);

@@ -27,7 +27,10 @@ const PORT = 1420;
 const MOCK_PORT = 14599;
 const ROOT = path.join(__dirname, "..");
 
-require("./lib/cdp.js").killPort(PORT);
+// ⛔ 不能 killPort(PORT)：PORT=1420 是 dev-server 自己的端口，
+//    killPort 会把被测服务一起杀掉，后面必然报「本地服务未启动」。
+//    这里只需清掉上一轮 mock 服务器可能残留的端口。
+require("./lib/cdp.js").killPort(MOCK_PORT);
 
 let pass = 0, fail = 0;
 const failures = [];

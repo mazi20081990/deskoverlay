@@ -7,17 +7,17 @@
 
 :root[data-glassy-skin] {
   /* ---- GlassyDashboard 原始 token ---- */
-  --gd-bg-a: #eaf0ff;
-  --gd-bg-b: #f7ecff;
-  --gd-bg-c: #e8fbf6;
+  --gd-bg-a: #eaf3ff;
+  --gd-bg-b: #e6f2ff;
+  --gd-bg-c: #e9f8ff;
   --gd-text: #1d2440;
   --gd-text-soft: #6b7394;
   --gd-glass: rgba(255, 255, 255, 0.55);
   --gd-glass-strong: rgba(255, 255, 255, 0.78);
   --gd-border: rgba(255, 255, 255, 0.75);
   --gd-shadow: 0 16px 40px rgba(54, 63, 129, 0.12);
-  --gd-accent: #6d5efc;
-  --gd-accent-2: #b06dfc;
+  --gd-accent: #2f7fe0;
+  --gd-accent-2: #5aa9ef;
   --gd-good: #16a97a;
   --gd-bad: #e2567b;
   --gd-track: rgba(29, 36, 64, 0.08);
@@ -29,7 +29,7 @@
   --panel-alpha: 0.55 !important;
   --panel-alpha-2: 0.72 !important;
   --panel-alpha-elevated: 0.9 !important;
-  --bg-base: #eef1ff !important;
+  --bg-base: #eef6ff !important;
   --bg-input: rgba(255, 255, 255, 0.78) !important;
   --text: var(--gd-text) !important;
   --text-dim: var(--gd-text-soft) !important;
@@ -38,20 +38,20 @@
   --border-strong: rgba(255, 255, 255, 0.95) !important;
   --line-soft: var(--gd-line) !important;
   --track: var(--gd-track) !important;
-  --track-strong: rgba(109, 94, 252, 0.24) !important;
+  --track-strong: rgba(47, 127, 224, 0.24) !important;
   --accent: var(--gd-accent) !important;
   --accent-rgb: 109, 94, 252 !important;
-  --accent-deep: #5a4be8 !important;
+  --accent-deep: #1d68c4 !important;
   --accent-contrast: #ffffff !important;
   --blue-500: var(--gd-accent) !important;
   --purple: var(--gd-accent-2) !important;
   --cyan: #46e0b6 !important;
   --green: var(--gd-good) !important;
   --danger: var(--gd-bad) !important;
-  --soft-bg: rgba(109, 94, 252, 0.08) !important;
-  --soft-bg-strong: rgba(109, 94, 252, 0.14) !important;
-  --bg-hover: rgba(109, 94, 252, 0.08) !important;
-  --bg-hover-strong: rgba(109, 94, 252, 0.14) !important;
+  --soft-bg: rgba(47, 127, 224, 0.08) !important;
+  --soft-bg-strong: rgba(47, 127, 224, 0.14) !important;
+  --bg-hover: rgba(47, 127, 224, 0.08) !important;
+  --bg-hover-strong: rgba(47, 127, 224, 0.14) !important;
   --shadow-lg: var(--gd-shadow) !important;
 }
 
@@ -73,7 +73,7 @@
   width: 46vw;
   height: 46vw;
   border-radius: 50%;
-  background: radial-gradient(circle, #8e7bff, transparent 65%);
+  background: radial-gradient(circle, #6aa9f5, transparent 65%);
   filter: blur(90px);
   opacity: 0.68;
   pointer-events: none;
@@ -127,7 +127,7 @@
 }
 :root[data-glassy-skin] .widget:hover {
   background: var(--gd-glass-strong) !important;
-  box-shadow: 0 18px 38px -16px rgba(109, 94, 252, 0.4) !important;
+  box-shadow: 0 18px 38px -16px rgba(47, 127, 224, 0.4) !important;
   transform: translateY(-2px);
 }
 
@@ -153,7 +153,7 @@
   color: #fff;
   font-weight: 800;
   font-size: 17px;
-  box-shadow: 0 8px 18px rgba(109, 94, 252, 0.4);
+  box-shadow: 0 8px 18px rgba(47, 127, 224, 0.4);
 }
 .gd-rail__name { font-size: 17px; font-weight: 750; letter-spacing: 0.06em; color: var(--gd-text); }
 .gd-rail__sub { font-size: 11px; color: var(--gd-text-soft); letter-spacing: 0.08em; margin-top: 1px; }
@@ -168,7 +168,7 @@
   border-radius: 16px;
   padding: 14px;
   margin: 8px 2px;
-  background: linear-gradient(140deg, rgba(109, 94, 252, 0.16), rgba(176, 109, 252, 0.1));
+  background: linear-gradient(140deg, rgba(47, 127, 224, 0.16), rgba(90, 169, 239, 0.1));
   border: 1px solid var(--gd-border);
 }
 .gd-rail__upgrade h4 { margin: 0 0 4px; font-size: 13px; color: var(--gd-text); }
@@ -260,26 +260,111 @@
   padding: 0 16px !important;
   gap: 10px !important;
   overflow: hidden;
+  /* 高度压到 78：原来 92px 里胶囊只占 44，上下各留 24px。
+     顶栏是半透明的，底部那圈空白会透出下方卡片的暖色，比上方暗 10 个色阶，
+     在浅底上就是用户截图箭头②那条「莫名其妙的虚影」。压紧 + 纯白即可消除。 */
+  height: 78px !important;
+  min-height: 78px !important;
+  background: #fff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
 }
-/* 示例顶栏只有搜索框和两枚按钮；工作台有 11 枚状态胶囊，
-   玻璃皮肤下统一收紧内边距/间距，保证最右侧胶囊不被裁切。 */
+/* 地平线光带在浅色玻璃上没有意义，反而在底边压出一条紫线 */
+:root[data-glassy-skin] .main-clock::after { display: none !important; }
+/* 顶栏胶囊统一成示例里那种「同高、同圆角、白玻璃底、无杂线」的按钮。
+   原样式给每个胶囊各配了左侧状态色条(::before)和右侧分隔线(::after)，
+   在浅色玻璃上叠出灰色虚影（用户截图箭头②），这里全部清掉。 */
 :root[data-glassy-skin] .main-clock .mc-extra,
 :root[data-glassy-skin] .main-clock .mc-weather,
 :root[data-glassy-skin] .main-clock .mc-pomo,
-:root[data-glassy-skin] .main-clock .mc-eye {
-  padding: 0 9px !important;
-  gap: 5px !important;
-}
+:root[data-glassy-skin] .main-clock .mc-eye,
 :root[data-glassy-skin] .main-clock .mc-reminders {
-  min-width: 104px !important;
-  max-width: none !important;
-  padding: 0 9px !important;
+  height: 44px !important;
+  box-sizing: border-box;
+  padding: 0 11px !important;
+  gap: 6px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--gd-border) !important;
+  /* 用近乎实心的白，不用半透明：半透明白会在浅紫底上叠出一条灰色投影，
+     就是用户截图里番茄钟下方那条「莫名其妙虚影」的来源。 */
+  background: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  /* 顶栏有 backdrop-filter，子胶囊若与父级共享合成层，圆角边缘会把模糊后的
+     背景「漏」到胶囊外面一条（用户截图箭头②的虚影）。隔离成独立层 + 裁切内部。 */
+  isolation: isolate;
+  overflow: hidden;
+  background-clip: padding-box;
 }
-:root[data-glassy-skin] .mc-left { flex: 0 0 auto !important; }
+:root[data-glassy-skin] .main-clock .mc-extra::before,
+:root[data-glassy-skin] .main-clock .mc-extra::after,
+:root[data-glassy-skin] .main-clock .mc-weather::before,
+:root[data-glassy-skin] .main-clock .mc-weather::after,
+:root[data-glassy-skin] .main-clock .mc-pomo::before,
+:root[data-glassy-skin] .main-clock .mc-pomo::after,
+:root[data-glassy-skin] .main-clock .mc-eye::before,
+:root[data-glassy-skin] .main-clock .mc-eye::after {
+  content: none !important;
+  display: none !important;
+}
+/* 悬停只提亮，不再上浮（上浮会在下方留一条重影） */
+:root[data-glassy-skin] .main-clock .mc-extra:hover,
+:root[data-glassy-skin] .main-clock .mc-weather:hover,
+:root[data-glassy-skin] .main-clock .mc-pomo:hover,
+:root[data-glassy-skin] .main-clock .mc-eye:hover {
+  background: #fff !important;
+  border-color: rgba(47, 127, 224, 0.28) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+/* 「提醒设置」原来是一枚 126px 宽的文字胶囊，是最容易被挤出右边界的那个。
+   改成 44×44 的图标按钮（文字留给 aria-label），顶栏立刻腾出 ~80px。 */
+:root[data-glassy-skin] .main-clock .mc-reminders {
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+  flex: 0 0 44px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  align-items: center !important;
+  overflow: hidden;
+  cursor: pointer;
+}
+/* 只藏文字，图标必须留 —— 之前把 span 全藏了，按钮变成空白竖椭圆 */
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-label,
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-time {
+  display: none !important;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-row {
+  width: 100%;
+  height: 100%;
+  padding: 0 !important;
+  gap: 0 !important;
+  justify-content: center;
+  align-items: center;
+  background: transparent !important;
+  cursor: pointer;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-icon {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+/* 时间块可收缩：窄窗口优先保住右侧的按钮，而不是把按钮裁掉 */
+:root[data-glassy-skin] .mc-left { flex: 0 1 auto !important; min-width: 0 !important; }
+:root[data-glassy-skin] .mc-time { white-space: nowrap; }
 :root[data-glassy-skin] .mc-fx {
   background-image:
-    linear-gradient(rgba(109, 94, 252, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(109, 94, 252, 0.05) 1px, transparent 1px);
+    linear-gradient(rgba(47, 127, 224, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(47, 127, 224, 0.05) 1px, transparent 1px);
   background-size: 26px 26px;
   mask-image: linear-gradient(90deg, transparent, #000 40%, transparent);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%, transparent);
@@ -300,6 +385,22 @@
 :root[data-glassy-skin] .widget h3,
 :root[data-glassy-skin] .widget .w-title,
 :root[data-glassy-skin] .widget strong { color: var(--gd-text) !important; }
+
+/* 系统状态卡（替代原右下浮层 HUD，2026-12-01） */
+:root[data-glassy-skin] .widget--sysstat .widget__body { padding-top: 2px; }
+/* 紧凑一档：1 行高的卡要完整放下三组读数（原来溢出 13px，磁盘行被裁） */
+.sysstat { display: flex; flex-direction: column; gap: 7px; }
+.sysstat-row { display: flex; flex-direction: column; gap: 4px; }
+.sysstat-label {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 11px; line-height: 1.2; color: var(--gd-text-soft);
+}
+.sysstat-label b {
+  font-size: 12.5px; font-weight: 750; color: var(--gd-text);
+  font-variant-numeric: tabular-nums;
+}
+.sysstat-track { height: 7px; border-radius: 20px; background: var(--gd-track); overflow: hidden; }
+.sysstat-track i { display: block; height: 100%; border-radius: 20px; transition: width .5s ease; }
 :root[data-glassy-skin] .module-page,
 :root[data-glassy-skin] .module-page * { color: var(--gd-text); }
 
@@ -328,7 +429,7 @@
 }
 :root[data-glassy-skin] .taskbar-btn:hover,
 :root[data-glassy-skin] .taskbar-metric:hover {
-  background: rgba(109, 94, 252, 0.1) !important;
+  background: rgba(47, 127, 224, 0.1) !important;
 }
 
 /* ---------- 右下系统状态板：对应示例的环形图 + 图例 + 进度条 ---------- */
@@ -355,7 +456,7 @@
 .gd-hud__ring { position: relative; width: 98px; height: 98px; flex: none; }
 .gd-hud__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .gd-hud__ring circle { fill: none; stroke-width: 13; }
-.gd-hud__ring-bg { stroke: rgba(109, 94, 252, 0.14); }
+.gd-hud__ring-bg { stroke: rgba(47, 127, 224, 0.14); }
 .gd-hud__ring-fg {
   stroke: url(#gdHudGrad);
   stroke-linecap: round;
@@ -426,3 +527,159 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-glassy-skin] #desktop-backdrop { animation: none; }
 }
+
+/* =====================================================================
+   2026-12-01 追加整改：淡蓝主题下的顶栏按钮统一 + 文字防截断
+   ===================================================================== */
+
+/* 表头所有功能入口统一为「同高、同圆角、同底色、明确可点」的胶囊按钮。
+   提醒原来被压成 44×44 纯图标，与旁边的文字胶囊混在一起看不出能不能点；
+   现在恢复图标 + 标签 + 数值，与其他胶囊同一套视觉。 */
+:root[data-glassy-skin] .main-clock .mc-weather,
+:root[data-glassy-skin] .main-clock .mc-pomo,
+:root[data-glassy-skin] .main-clock .mc-eye,
+:root[data-glassy-skin] .main-clock .mc-extra,
+:root[data-glassy-skin] .main-clock .mc-reminders {
+  height: 44px !important;
+  min-height: 44px !important;
+  box-sizing: border-box !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--gd-border) !important;
+  background: rgba(255,255,255,.94) !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease !important;
+}
+:root[data-glassy-skin] .main-clock .mc-weather:hover,
+:root[data-glassy-skin] .main-clock .mc-pomo:hover,
+:root[data-glassy-skin] .main-clock .mc-eye:hover,
+:root[data-glassy-skin] .main-clock .mc-extra:hover,
+:root[data-glassy-skin] .main-clock .mc-reminders:hover {
+  background: #fff !important;
+  border-color: rgba(47,127,224,.42) !important;
+  box-shadow: 0 6px 16px rgba(47,127,224,.12) !important;
+  transform: none !important;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders {
+  width: auto !important;
+  min-width: 44px !important;
+  max-width: 190px !important;
+  flex: 0 1 auto !important;
+  padding: 0 11px !important;
+  justify-content: center !important;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-label,
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-time {
+  display: inline-block !important;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders .mc-rem-row {
+  width: auto !important;
+  max-width: 168px;
+  padding: 0 !important;
+  gap: 6px !important;
+  justify-content: center !important;
+  background: transparent !important;
+}
+
+/* 每日诗词：原 style.css 给 .poem-title 设了 nowrap + ellipsis，
+   长诗题（尤其占一格窄卡）右半边被直接裁掉。改为自动换行并给足行高。 */
+:root[data-glassy-skin] .poem-title {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.45 !important;
+  word-break: break-word !important;
+}
+:root[data-glassy-skin] .widget.span-1 .poem-title {
+  font-size: 13px !important;
+  margin-bottom: 5px !important;
+}
+:root[data-glassy-skin] [data-card="poem"] .poem-card { gap: 6px !important; padding: 2px 4px 0 !important; }
+
+/* 工作桌三张项目卡：内容比一格高时允许卡内滚动，不再把最后一行文字裁掉 */
+:root[data-glassy-skin] #widget-grid [data-card="project"] [data-body],
+:root[data-glassy-skin] #widget-grid [data-card="projectDocs"] [data-body],
+:root[data-glassy-skin] #widget-grid [data-card="projectProgress"] [data-body] {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  min-height: 0;
+}
+
+/* =====================================================================
+   2026-12-01 二次整改：项目卡文字挤压 + 界面观感 + 模块页返回按钮
+   ===================================================================== */
+
+/* 内置模块页统一「← 返回桌面」。放在渲染壳顶部，不依赖模块自己的 header。 */
+.view-back {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  padding: 6px 13px;
+  border: 1px solid rgba(47,127,224,.3);
+  border-radius: 11px;
+  background: rgba(255,255,255,.95);
+  color: #2f7fe0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(47,127,224,.08);
+  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.view-back:hover {
+  background: #fff;
+  border-color: #2f7fe0;
+  box-shadow: 0 4px 13px rgba(47,127,224,.16);
+}
+.view-back > span { font-size: 16px; line-height: 1; }
+
+/* 卡片 1：行高自适应，进度条独占第二行，不再贴着文字看起来像下划线。 */
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-prow {
+  height: auto !important;
+  min-height: 28px !important;
+  line-height: 1.3 !important;
+  padding: 4px 7px 5px !important;
+  margin-bottom: 3px !important;
+  gap: 3px 7px !important;
+  align-items: center !important;
+}
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-prow .pj2-bar {
+  position: static !important;
+  grid-column: 1 / -1 !important;
+  height: 3px !important;
+  margin-top: 1px !important;
+}
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-prow__name { font-size: 11.5px !important; line-height: 1.35 !important; }
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-prow__stage { font-size: 9.5px !important; }
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-prow__pct { font-size: 12px !important; }
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-card-foot { font-size: 9.5px !important; margin-top: 3px !important; padding-top: 3px !important; }
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-card-foot b { font-size: 11.5px !important; font-weight: 750 !important; }
+
+/* 卡片 2：两列格子拉开行距，数字不再贴着名称。 */
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-cats { gap: 7px 12px !important; }
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-cat { gap: 3px 6px !important; }
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-cat .pj2-bar { height: 3px !important; }
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-cat__name { font-size: 11px !important; }
+:root[data-glassy-skin] #widget-grid [data-body] .pj2-cat__num { font-size: 10.5px !important; }
+
+/* 卡片 3：阶段标签给足内边距与行距，避免挤成一坨。 */
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-headline { margin-bottom: 8px !important; }
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-steps { margin-bottom: 7px !important; row-gap: 5px !important; }
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-step { padding: 2px 6px !important; font-size: 9.5px !important; }
+:root[data-glassy-skin] #widget-grid[data-space="work"] .pj2-minis { gap: 5px !important; }
+
+/* 研发标签原来是紫色，统一到淡蓝。 */
+:root[data-glassy-skin] .pj2-type--rd {
+  color: #2f7fe0 !important;
+  background: rgba(47,127,224,.12) !important;
+  border-color: rgba(47,127,224,.32) !important;
+}
+:root[data-glassy-skin] .pj2-tab__dot.pj2-type--rd { background: #2f7fe0 !important; }

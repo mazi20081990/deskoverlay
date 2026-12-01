@@ -90,13 +90,31 @@ export async function listen(event, fn) {
     });
     return () => un();
   }
-  if (await hasLocalService()) {
+  {
     // 本地服务 SSE：后端 http_post_stream 把每个 chunk / done 推成前端同名事件。
+    // ⛔ 不再用 hasLocalService() 再判一次：那个结果会被缓存，页面早期一次探测失败就
+    //    永久走 Bus.on（本地总线），表现为「服务端明明推了、页面永远收不到」。
+    //    只要不是 Tauri，就直接订阅 /api/events；连不上时 EventSource 自己会重试。
     const wrapped = (p) => { try { fn(p); } catch (err) { console.error(`[bus:${event}]`, err); } };
     const handler = (e) => {
       try { wrapped(JSON.parse(e.data)); } catch (_) {}
     };
     let es = sseBridge();
+    // ⚠ 刚打开页面就发流式请求时，EventSource 可能还在 CONNECTING(0)，
+    //   这期间后端推的 chunk 会丢（真实踩过：项目 AI 首次分析恒为空）。
+    //   等连接 OPEN 再注册，最多等 1.5s，超时也继续（下次会自动重连）。
+    if (es.readyState === 0) {
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 1500);
+        es.addEventListener("open", () => { clearTimeout(t); resolve(); }, { once: true });
+      });
+    }
+    // 等完仍是 CLOSED（服务刚重启等）→ 重建一次再注册
+    if (es.readyState === 2) {
+      try { es.close(); } catch (_) {}
+      _sse = null;
+      es = sseBridge();
+    }
     es.addEventListener(event, handler);
     return () => es.removeEventListener(event, handler);
   }
@@ -106,9 +124,13 @@ export async function listen(event, fn) {
 // 单一 SSE 连接复用：所有 listen() 共享，按 event 名分发。
 let _sse = null;
 function sseBridge() {
-  if (_sse) return _sse;
+  // ⚠ readyState=2（CLOSED）必须重建：浏览器在服务端重启/长空闲后可能不再重连，
+  //   继续往旧对象上 addEventListener 永远收不到事件（真实踩过：项目 AI 第二次分析为空，
+  //   而新建的 EventSource 能正常收到）。CONNECTING(0) 保留，由 listen 等 open。
+  if (_sse && _sse.readyState !== 2) return _sse;
+  try { _sse && _sse.close(); } catch (_) {}
   _sse = new EventSource("/api/events");
-  _sse.onerror = () => { /* 浏览器会自动重连 */ };
+  _sse.onerror = () => { /* 浏览器会自动重连；CLOSED 时下次 listen 会重建 */ };
   return _sse;
 }
 

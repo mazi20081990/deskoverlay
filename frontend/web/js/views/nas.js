@@ -12,8 +12,20 @@ const STYLE = `
 .nas-bar .spacer{flex:1}
 .nas-path{flex:1;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid var(--border,#3a3f4a);
   background:var(--bg-input,#1e222b);color:var(--text,#e8eaed);font-size:13px}
-.nas-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;
-  padding:14px;border-radius:12px;border:1px solid var(--border,#3a3f4a);background:var(--bg-panel,#252a34)}
+.nas-config{display:block;padding:0;border-radius:12px;border:1px solid var(--border,#3a3f4a);
+  background:var(--bg-panel,#252a34);overflow:hidden}
+.nas-cfg-head{display:flex;align-items:center;gap:9px;padding:10px 14px;cursor:pointer;
+  user-select:none;font-size:12.5px;transition:background .15s ease}
+.nas-cfg-head:hover{background:var(--bg-hover,#2c313c)}
+.nas-cfg-dot{width:8px;height:8px;border-radius:50%;background:#8b929d;flex:none}
+.nas-cfg-dot.ok{background:#5ec27a;box-shadow:0 0 8px rgba(94,194,122,.6)}
+.nas-cfg-dot.err{background:#ff8f8f}
+.nas-cfg-head b{font-size:13px;font-weight:650;color:var(--text,#e8eaed)}
+.nas-cfg-sum{font-size:11.5px;color:var(--text-dim,#8b929d)}
+.nas-cfg-spacer{flex:1}
+.nas-cfg-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;
+  padding:12px 14px 14px;border-top:1px solid var(--border,#333844)}
+.nas-config.is-collapsed .nas-cfg-body{display:none}
 .nas-config .full{grid-column:1/-1}
 .nas-config label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text-dim,#9aa0aa)}
 .nas-config input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border,#3a3f4a);
@@ -84,22 +96,33 @@ export function renderNas(view) {
   let curPath = "";
   const stack = [];
 
+  // 配置区默认收起（用户 2026-12-01：保存过配置后它还常驻，把 NAS 文件列表挤得很小）。
+  // 折叠头始终显示「连接状态 + 主机」，点「配置」才展开表单；保存后自动收起。
   el.insertAdjacentHTML("beforeend", `
     <div class="nas-wrap">
-      <div class="nas-config" id="nas-cfg">
-        <label>服务器地址（WebDAV）
-          <input id="nas-url" placeholder="https://192.168.1.50:5006" spellcheck="false" />
-        </label>
-        <label>挂载路径前缀（可留空）
-          <input id="nas-root" placeholder="dav" spellcheck="false" />
-          <span class="hint">飞牛 WebDAV 通常挂在 /dav，留空则从根路径开始</span>
-        </label>
-        <label>用户名<input id="nas-user" autocomplete="off" /></label>
-        <label>密码<input id="nas-pass" type="password" autocomplete="off" /></label>
-        <div class="full nas-bar">
-          <button class="btn-primary" id="nas-save">保存配置</button>
-          <button class="btn-ghost" id="nas-test">测试连接</button>
-          <span class="nas-status" id="nas-status">未连接</span>
+      <div class="nas-config is-collapsed" id="nas-cfg">
+        <div class="nas-cfg-head" id="nas-cfg-head" role="button" tabindex="0" aria-expanded="false">
+          <span class="nas-cfg-dot" id="nas-cfg-dot" aria-hidden="true"></span>
+          <b>NAS 连接</b>
+          <span class="nas-cfg-sum" id="nas-cfg-sum">未配置</span>
+          <span class="nas-cfg-spacer"></span>
+          <button class="nas-mini" id="nas-cfg-toggle" type="button">配置</button>
+        </div>
+        <div class="nas-cfg-body" id="nas-cfg-body">
+          <label>服务器地址（WebDAV）
+            <input id="nas-url" placeholder="https://192.168.1.50:5006" spellcheck="false" />
+          </label>
+          <label>挂载路径前缀（可留空）
+            <input id="nas-root" placeholder="dav" spellcheck="false" />
+            <span class="hint">飞牛 WebDAV 通常挂在 /dav，留空则从根路径开始</span>
+          </label>
+          <label>用户名<input id="nas-user" autocomplete="off" /></label>
+          <label>密码<input id="nas-pass" type="password" autocomplete="off" /></label>
+          <div class="full nas-bar">
+            <button class="btn-primary" id="nas-save">保存配置</button>
+            <button class="btn-ghost" id="nas-test">测试连接</button>
+            <span class="nas-status" id="nas-status">未连接</span>
+          </div>
         </div>
       </div>
       <div class="nas-bar">
@@ -117,21 +140,60 @@ export function renderNas(view) {
   `);
 
   const $ = (id) => el.querySelector("#" + id);
+
+  // ---- 配置区折叠（2026-12-01）----
+  // 默认收起，头行只显示「连接状态 + 主机」；点「配置」展开，保存后自动收起。
+  const cfgBox = $("nas-cfg");
+  const cfgHead = $("nas-cfg-head");
+  const cfgToggle = $("nas-cfg-toggle");
+  const cfgSum = $("nas-cfg-sum");
+  const cfgDot = $("nas-cfg-dot");
+  let cfgOpen = false;
+
+  function shortHost(u) {
+    return String(u || "").replace(/^https?:\/\//i, "").split("/")[0] || "";
+  }
+  function showCfgSummary() {
+    if (!cfgSum) return;
+    const host = shortHost(cfg.url);
+    cfgSum.textContent = host || "未配置";
+  }
+  function setCfgOpen(open) {
+    cfgOpen = open;
+    cfgBox.classList.toggle("is-collapsed", !open);
+    if (cfgToggle) cfgToggle.textContent = open ? "收起" : "配置";
+    if (cfgHead) cfgHead.setAttribute("aria-expanded", String(open));
+  }
+
   const status = (msg, kind = "") => {
     const s = $("nas-status");
-    s.textContent = msg;
-    s.className = "nas-status " + kind;
+    if (s) { s.textContent = msg; s.className = "nas-status " + kind; }
+    if (cfgDot) cfgDot.className = "nas-cfg-dot" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
   };
 
-  // 读取配置
+  if (cfgToggle) cfgToggle.addEventListener("click", (e) => { e.stopPropagation(); setCfgOpen(!cfgOpen); });
+  if (cfgHead) {
+    cfgHead.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      setCfgOpen(!cfgOpen);
+    });
+    cfgHead.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCfgOpen(!cfgOpen); }
+    });
+  }
+  setCfgOpen(false);
+
+  // 读取配置：读到地址就保持收起，没配置过则展开让用户填
   invoke("nas_load_config").then((c) => {
-    if (!c) return;
+    if (!c) { setCfgOpen(true); showCfgSummary(); return; }
     cfg = { ...cfg, ...c };
     $("nas-url").value = cfg.url || "";
     $("nas-user").value = cfg.user || "";
     $("nas-pass").value = cfg.password || "";
     $("nas-root").value = cfg.remoteRoot || "";
-  }).catch(() => {});
+    showCfgSummary();
+    setCfgOpen(!cfg.url);
+  }).catch(() => { setCfgOpen(true); showCfgSummary(); });
 
   const collectCfg = () => {
     cfg.url = $("nas-url").value.trim();
@@ -146,6 +208,8 @@ export function renderNas(view) {
       await invoke("nas_save_config", { config: collectCfg() });
       toast("配置已保存到本机");
       status("配置已保存", "ok");
+      showCfgSummary();
+      setCfgOpen(false);   // 保存后立即收起，把空间还给文件列表
     } catch (e) { toast("保存失败：" + (typeof e === "string" ? e : e.message)); }
   });
 
@@ -154,6 +218,7 @@ export function renderNas(view) {
     try {
       const msg = await invoke("nas_test_connection", { cfg: collectCfg() });
       status(msg, "ok");
+      showCfgSummary();
       toast(msg);
     } catch (e) {
       status("连接失败", "err");

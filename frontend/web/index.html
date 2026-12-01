@@ -49,7 +49,9 @@
         <button class="mtab" data-mtab="knowledge" role="tab">知识库问答</button>
         <button class="mtab" data-mtab="deskorganize" role="tab">桌面收纳</button>
         <button class="mtab" data-mtab="fund" role="tab">基金管家</button>
-        <button class="mtab" data-mtab="project" role="tab">项目管理</button>
+        <button class="mtab" data-mtab="project" role="tab">项目清单</button>
+        <button class="mtab" data-mtab="projectDocs" role="tab">资料对比</button>
+        <button class="mtab" data-mtab="projectProgress" role="tab">项目进度</button>
       </div>
 
       <!-- 一屏卡片网格：所有模块平铺于此，点卡片打开全屏浮层 -->
@@ -159,44 +161,6 @@
           </div>
         </div>
         <div class="taskbar__right">
-          <!-- 外设状态胶囊：常驻只显示图标（有没有连），点一下展开详情浮层。
-               data-ready=0 时图标为占位灰态，收到 peripheral provider 首帧后转实心。
-               2026-11 从 taskbar__center 移到右侧区「编辑模式」左边 ——
-               它是常驻状态指示器，和 CPU/内存/磁盘那组「中间指标」语义不同，
-               贴着右侧操作区更像系统托盘。浮层定位走 getBoundingClientRect，
-               移动位置不影响（见 workspace.js positionPeriphPop）。 -->
-          <button class="periph-pill" id="tb-periph" data-ready="0" aria-label="外设状态（点击展开）" aria-haspopup="true" aria-expanded="false">
-            <span class="pi" data-kind="headphone" data-on="0">
-              <!-- 电量环：弧长 = 电量百分比，中间镂空露出图标。
-                   不能改用 ::before/::after —— 那两个已被「断开斜杠」和
-                   「已连接绿点」占用，只能单加一个子元素。 -->
-              <span class="pi__ring" aria-hidden="true"></span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
-                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
-              </svg>
-            </span>
-            <span class="pi" data-kind="mouse" data-on="0">
-              <!-- 电量环：弧长 = 电量百分比，中间镂空露出图标。
-                   不能改用 ::before/::after —— 那两个已被「断开斜杠」和
-                   「已连接绿点」占用，只能单加一个子元素。 -->
-              <span class="pi__ring" aria-hidden="true"></span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="6" y="3" width="12" height="18" rx="6"></rect>
-                <path d="M12 3v7"></path>
-              </svg>
-            </span>
-            <span class="pi" data-kind="keyboard" data-on="0">
-              <!-- 电量环：弧长 = 电量百分比，中间镂空露出图标。
-                   不能改用 ::before/::after —— 那两个已被「断开斜杠」和
-                   「已连接绿点」占用，只能单加一个子元素。 -->
-              <span class="pi__ring" aria-hidden="true"></span>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-                <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"></path>
-              </svg>
-            </span>
-          </button>
           <button class="taskbar-btn" id="tb-edit-refresh" aria-label="刷新（重新加载桌面）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 11a8 8 0 1 0-2.3 5.7"></path>

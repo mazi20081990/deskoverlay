@@ -27,6 +27,8 @@ export const MODULES = [
   { id: "deskorganize", title: "桌面收纳", icon: ICON_DESKORGANIZE },
   // 项目管理清单（YG 2026-11-29）：内置资料清单 → 扫描项目目录比对 → 得出进度。
   { id: "project", title: "项目管理清单", icon: ICON_KANBAN },
+  { id: "projectDocs", title: "项目资料对比", icon: ICON_KANBAN },
+  { id: "projectProgress", title: "项目进度统计", icon: ICON_KANBAN },
   { id: "settings", title: "系统设置", icon: ICON_GEAR },
 ];
 
