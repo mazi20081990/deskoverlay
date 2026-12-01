@@ -1,0 +1,428 @@
+/* =====================================================================
+   玻璃仪表盘皮肤（可撤销）—— 按 GlassyDashboard 示例逐项移植
+   来源：components/ui/glassy-dashboard.css（浅色主题 design token 原样沿用）
+   只覆盖视觉，不改 DOM 事件 / 后端 / 业务逻辑。
+   撤销：删掉 index.html 里本文件的 <link> 与 skin-glassy-rail.js 的 <script>。
+   ===================================================================== */
+
+:root[data-glassy-skin] {
+  /* ---- GlassyDashboard 原始 token ---- */
+  --gd-bg-a: #eaf0ff;
+  --gd-bg-b: #f7ecff;
+  --gd-bg-c: #e8fbf6;
+  --gd-text: #1d2440;
+  --gd-text-soft: #6b7394;
+  --gd-glass: rgba(255, 255, 255, 0.55);
+  --gd-glass-strong: rgba(255, 255, 255, 0.78);
+  --gd-border: rgba(255, 255, 255, 0.75);
+  --gd-shadow: 0 16px 40px rgba(54, 63, 129, 0.12);
+  --gd-accent: #6d5efc;
+  --gd-accent-2: #b06dfc;
+  --gd-good: #16a97a;
+  --gd-bad: #e2567b;
+  --gd-track: rgba(29, 36, 64, 0.08);
+  --gd-line: rgba(29, 36, 64, 0.08);
+  --gd-frost: 12px;
+
+  /* ---- 压住 theme.js 写进 style 内联的旧深色 token ---- */
+  --panel-tint: 255, 255, 255 !important;
+  --panel-alpha: 0.55 !important;
+  --panel-alpha-2: 0.72 !important;
+  --panel-alpha-elevated: 0.9 !important;
+  --bg-base: #eef1ff !important;
+  --bg-input: rgba(255, 255, 255, 0.78) !important;
+  --text: var(--gd-text) !important;
+  --text-dim: var(--gd-text-soft) !important;
+  --text-faint: #8a92ac !important;
+  --border: var(--gd-border) !important;
+  --border-strong: rgba(255, 255, 255, 0.95) !important;
+  --line-soft: var(--gd-line) !important;
+  --track: var(--gd-track) !important;
+  --track-strong: rgba(109, 94, 252, 0.24) !important;
+  --accent: var(--gd-accent) !important;
+  --accent-rgb: 109, 94, 252 !important;
+  --accent-deep: #5a4be8 !important;
+  --accent-contrast: #ffffff !important;
+  --blue-500: var(--gd-accent) !important;
+  --purple: var(--gd-accent-2) !important;
+  --cyan: #46e0b6 !important;
+  --green: var(--gd-good) !important;
+  --danger: var(--gd-bad) !important;
+  --soft-bg: rgba(109, 94, 252, 0.08) !important;
+  --soft-bg-strong: rgba(109, 94, 252, 0.14) !important;
+  --bg-hover: rgba(109, 94, 252, 0.08) !important;
+  --bg-hover-strong: rgba(109, 94, 252, 0.14) !important;
+  --shadow-lg: var(--gd-shadow) !important;
+}
+
+/* ---------- 背景：三色流动渐变 + 左上紫 / 右下青绿光晕 ---------- */
+:root[data-glassy-skin] #desktop-backdrop {
+  background: linear-gradient(125deg, var(--gd-bg-a), var(--gd-bg-b), var(--gd-bg-c)) !important;
+  background-size: 180% 180% !important;
+  animation: gdSkinShift 18s ease infinite;
+}
+@keyframes gdSkinShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+:root[data-glassy-skin] #desktop-backdrop::before {
+  content: "";
+  position: absolute;
+  top: -14vw;
+  left: -10vw;
+  width: 46vw;
+  height: 46vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, #8e7bff, transparent 65%);
+  filter: blur(90px);
+  opacity: 0.68;
+  pointer-events: none;
+}
+:root[data-glassy-skin] body::before {
+  content: "";
+  position: fixed;
+  right: -8vw;
+  bottom: -18vw;
+  width: 46vw;
+  height: 46vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, #46e0b6, transparent 65%);
+  filter: blur(90px);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-glassy-skin] #desktop-backdrop::after {
+  background-image: radial-gradient(rgba(29, 36, 64, 0.09) 1px, transparent 1px);
+  opacity: 0.35;
+}
+:root[data-glassy-skin] body::after { background: transparent !important; }
+
+/* ---------- 主布局：232px 侧栏 + 主区，20px 间距 ---------- */
+:root[data-glassy-skin] #app {
+  display: grid !important;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px;
+}
+:root[data-glassy-skin] #main {
+  grid-column: 2;
+  min-width: 0;
+}
+:root[data-glassy-skin] .gd-rail { grid-column: 1; }
+
+/* 统一玻璃面板：源组件 .gd-panel 的材质 */
+.gd-panel,
+:root[data-glassy-skin] .widget,
+:root[data-glassy-skin] .module-page,
+:root[data-glassy-skin] .main-clock,
+:root[data-glassy-skin] .taskbar,
+:root[data-glassy-skin] .gd-rail {
+  background: var(--gd-glass) !important;
+  backdrop-filter: blur(var(--gd-frost)) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(var(--gd-frost)) saturate(150%) !important;
+  border: 1px solid var(--gd-border) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--gd-shadow) !important;
+}
+:root[data-glassy-skin] .widget:hover {
+  background: var(--gd-glass-strong) !important;
+  box-shadow: 0 18px 38px -16px rgba(109, 94, 252, 0.4) !important;
+  transform: translateY(-2px);
+}
+
+/* ---------- 侧栏 ---------- */
+.gd-rail {
+  display: flex !important;
+  flex-direction: column;
+  min-height: 0;
+  padding: 22px 16px !important;
+  gap: 8px;
+  z-index: 4;
+  color: var(--gd-text);
+}
+.gd-rail__brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 20px; }
+.gd-rail__mark {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--gd-accent), var(--gd-accent-2));
+  color: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  box-shadow: 0 8px 18px rgba(109, 94, 252, 0.4);
+}
+.gd-rail__name { font-size: 17px; font-weight: 750; letter-spacing: 0.06em; color: var(--gd-text); }
+.gd-rail__sub { font-size: 11px; color: var(--gd-text-soft); letter-spacing: 0.08em; margin-top: 1px; }
+.gd-rail__cap {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--gd-text-soft);
+  padding: 16px 12px 6px;
+}
+.gd-rail__spacer { flex: 1; min-height: 8px; }
+.gd-rail__upgrade {
+  border-radius: 16px;
+  padding: 14px;
+  margin: 8px 2px;
+  background: linear-gradient(140deg, rgba(109, 94, 252, 0.16), rgba(176, 109, 252, 0.1));
+  border: 1px solid var(--gd-border);
+}
+.gd-rail__upgrade h4 { margin: 0 0 4px; font-size: 13px; color: var(--gd-text); }
+.gd-rail__upgrade p { margin: 0 0 10px; font-size: 11px; line-height: 1.5; color: var(--gd-text-soft); }
+.gd-rail__upgrade button {
+  border: 0;
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, var(--gd-accent), var(--gd-accent-2));
+  cursor: pointer;
+}
+.gd-rail__user { display: flex; align-items: center; gap: 10px; padding: 10px 6px 2px; }
+.gd-rail__avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #ff9a6c, #e2567b);
+}
+.gd-rail__user-name { font-size: 12px; font-weight: 650; color: var(--gd-text); }
+.gd-rail__user-sub { font-size: 10px; color: var(--gd-text-soft); }
+
+/* 导航项：源组件 .gd-nav-item 的选中态 */
+.gd-rail .space-switch,
+.gd-rail .module-tabs {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+.gd-rail .space-btn,
+.gd-rail .mtab {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 13px !important;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--gd-text-soft) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  text-align: left;
+  transition: 0.18s ease;
+}
+.gd-rail .space-btn:hover,
+.gd-rail .mtab:hover {
+  background: var(--gd-glass-strong) !important;
+  color: var(--gd-text) !important;
+}
+.gd-rail .space-btn.active,
+.gd-rail .mtab.active {
+  background: var(--gd-glass-strong) !important;
+  color: var(--gd-text) !important;
+  border-color: var(--gd-border) !important;
+  box-shadow: 0 6px 16px rgba(54, 63, 129, 0.1);
+  font-weight: 700;
+}
+.gd-rail .space-btn.active .sp-ico,
+.gd-rail .mtab.active .sp-ico,
+.gd-rail .space-btn .sp-ico,
+.gd-rail .mtab .sp-ico {
+  color: var(--gd-accent);
+  font-size: 13px;
+  width: 17px;
+  text-align: center;
+}
+
+/* ---------- 顶栏：问候 + 时钟 + 天气 + 提醒，玻璃面板 ---------- */
+:root[data-glassy-skin] .main-clock {
+  min-height: 84px;
+  margin: 0 !important;
+  padding: 0 16px !important;
+  gap: 10px !important;
+  overflow: hidden;
+}
+/* 示例顶栏只有搜索框和两枚按钮；工作台有 11 枚状态胶囊，
+   玻璃皮肤下统一收紧内边距/间距，保证最右侧胶囊不被裁切。 */
+:root[data-glassy-skin] .main-clock .mc-extra,
+:root[data-glassy-skin] .main-clock .mc-weather,
+:root[data-glassy-skin] .main-clock .mc-pomo,
+:root[data-glassy-skin] .main-clock .mc-eye {
+  padding: 0 9px !important;
+  gap: 5px !important;
+}
+:root[data-glassy-skin] .main-clock .mc-reminders {
+  min-width: 104px !important;
+  max-width: none !important;
+  padding: 0 9px !important;
+}
+:root[data-glassy-skin] .mc-left { flex: 0 0 auto !important; }
+:root[data-glassy-skin] .mc-fx {
+  background-image:
+    linear-gradient(rgba(109, 94, 252, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(109, 94, 252, 0.05) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(90deg, transparent, #000 40%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40%, transparent);
+  opacity: 0.7;
+}
+:root[data-glassy-skin] .mc-time { color: var(--gd-text) !important; font-size: 26px !important; }
+:root[data-glassy-skin] .mc-date,
+:root[data-glassy-skin] .mc-fest { color: var(--gd-text-soft) !important; }
+
+/* ---------- 卡片内部文字：浅底深字 ---------- */
+:root[data-glassy-skin] .widget * { color: inherit; }
+/* 示例里卡片标题是 15px/720；工作台卡片更窄，取 14px 但保留同样的字重层级 */
+:root[data-glassy-skin] .widget__name {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--gd-text) !important;
+}
+:root[data-glassy-skin] .widget h3,
+:root[data-glassy-skin] .widget .w-title,
+:root[data-glassy-skin] .widget strong { color: var(--gd-text) !important; }
+:root[data-glassy-skin] .module-page,
+:root[data-glassy-skin] .module-page * { color: var(--gd-text); }
+
+/* ---------- 模块页：玻璃面板 ---------- */
+:root[data-glassy-skin] .module-page {
+  margin: 0 !important;
+  padding: 18px !important;
+  min-height: 0;
+}
+
+/* ---------- 底部任务栏：玻璃长条 ---------- */
+:root[data-glassy-skin] .taskbar {
+  height: 54px;
+  min-height: 54px;
+  margin-top: auto;
+  padding: 0 14px !important;
+  border-radius: 18px !important;
+  background: var(--gd-glass-strong) !important;
+}
+:root[data-glassy-skin] .taskbar-btn,
+:root[data-glassy-skin] .taskbar-metric,
+:root[data-glassy-skin] .taskbar-fund,
+:root[data-glassy-skin] .periph-pill {
+  border-radius: 12px !important;
+  color: var(--gd-text) !important;
+}
+:root[data-glassy-skin] .taskbar-btn:hover,
+:root[data-glassy-skin] .taskbar-metric:hover {
+  background: rgba(109, 94, 252, 0.1) !important;
+}
+
+/* ---------- 右下系统状态板：对应示例的环形图 + 图例 + 进度条 ---------- */
+.gd-hud {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  width: 268px;
+  padding: 14px 16px;
+  border-radius: 22px;
+  border: 1px solid var(--gd-border);
+  background: var(--gd-glass);
+  backdrop-filter: blur(var(--gd-frost)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--gd-frost)) saturate(150%);
+  box-shadow: var(--gd-shadow);
+  pointer-events: none;
+  z-index: 2;
+  color: var(--gd-text);
+}
+.gd-hud__head { display: flex; align-items: baseline; justify-content: space-between; }
+.gd-hud__head b { font-size: 15px; font-weight: 720; }
+.gd-hud__head small { font-size: 11px; color: var(--gd-text-soft); }
+.gd-hud__main { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.gd-hud__ring { position: relative; width: 98px; height: 98px; flex: none; }
+.gd-hud__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.gd-hud__ring circle { fill: none; stroke-width: 13; }
+.gd-hud__ring-bg { stroke: rgba(109, 94, 252, 0.14); }
+.gd-hud__ring-fg {
+  stroke: url(#gdHudGrad);
+  stroke-linecap: round;
+  stroke-dasharray: 264;
+  stroke-dashoffset: 264;
+  transition: stroke-dashoffset 0.6s ease;
+}
+.gd-hud__ring > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.gd-hud__ring b { font-size: 21px; font-weight: 800; letter-spacing: -0.5px; }
+.gd-hud__ring small { font-size: 10px; color: var(--gd-text-soft); }
+.gd-hud__legend { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.gd-hud__legend-row { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+.gd-hud__legend-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.gd-hud__legend-name { color: var(--gd-text-soft); }
+.gd-hud__legend-val { margin-left: auto; font-weight: 750; }
+.gd-hud__prog { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.gd-hud__prog-row { display: flex; flex-direction: column; gap: 5px; }
+.gd-hud__prog-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--gd-text-soft); }
+.gd-hud__prog-label b { color: var(--gd-text); font-weight: 700; }
+.gd-hud__prog-track { height: 8px; border-radius: 20px; background: var(--gd-track); overflow: hidden; }
+.gd-hud__prog-fill { height: 100%; border-radius: 20px; transition: width 0.5s ease; }
+
+/* 模块页打开时不压住内容 */
+:root[data-glassy-skin] #module-page:not([hidden]) ~ .gd-hud,
+:root[data-glassy-skin] #widget-grid[hidden] ~ .gd-hud { display: none; }
+
+/* ---------- 浮层 / 编辑态也换成浅色玻璃 ---------- */
+:root[data-glassy-skin] .mo-panel,
+:root[data-glassy-skin] .help-card,
+:root[data-glassy-skin] .periph-pop {
+  background: rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid var(--gd-border) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--gd-shadow) !important;
+  color: var(--gd-text) !important;
+}
+:root[data-glassy-skin] .edit-banner {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border: 1px solid var(--gd-border) !important;
+  color: var(--gd-text) !important;
+  border-radius: 14px !important;
+}
+
+/* ---------- 窄屏：侧栏收窄 ---------- */
+@media (max-width: 1180px) {
+  :root[data-glassy-skin] #app { grid-template-columns: 68px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .gd-rail { padding: 14px 7px !important; }
+  .gd-rail__brand { justify-content: center; padding: 2px 0 14px; }
+  .gd-rail__name,
+  .gd-rail__sub,
+  .gd-rail__cap,
+  .gd-rail__upgrade,
+  .gd-rail__user > div:last-child { display: none; }
+  .gd-rail__user { justify-content: center; padding: 8px 0 0; }
+  .gd-rail .space-btn,
+  .gd-rail .mtab { justify-content: center; padding: 0 !important; min-height: 40px; }
+  .gd-rail .space-btn > span:not(.sp-ico),
+  .gd-rail .mtab > span:not(.sp-ico) { display: none; }
+  .gd-hud { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-glassy-skin] #desktop-backdrop { animation: none; }
+}

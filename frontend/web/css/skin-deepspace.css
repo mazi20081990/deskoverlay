@@ -1,0 +1,376 @@
+/* =====================================================================
+   深空仪表盘皮肤（可撤销）
+   只覆盖视觉，不改结构/逻辑。撤销：删 index.html 里本文件这一行 <link>。
+   设计目标：参考 GlassyDashboard 的深色玻璃质感 + HUD 科技线条，
+   保持原有 DOM、事件、明暗主题切换、卡片拖拽编辑全部可用。
+   ===================================================================== */
+
+:root[data-deepspace-rail] {
+  /* 深空三色：墨蓝底 / 青蓝主色 / 紫罗辅助 */
+  --ds-void: #060a12;
+  --ds-blue: #4da3ff;
+  --ds-blue-rgb: 77, 163, 255;
+  --ds-violet: #9b7bff;
+  --ds-violet-rgb: 155, 123, 255;
+  --ds-cyan: #38d9d0;
+
+  --panel-tint: 13, 20, 34;
+  --panel-alpha: 0.78;
+  --panel-alpha-2: 0.7;
+  --bg-base: #05080f;
+  --bg-input: #0c1421;
+  --accent: var(--ds-blue);
+  --accent-rgb: var(--ds-blue-rgb);
+  --blue-500: var(--ds-blue);
+  --purple: var(--ds-violet);
+  --purple-rgb: var(--ds-violet-rgb);
+  --cyan: var(--ds-cyan);
+
+  --text: #eaf3ff;
+  --text-dim: #9db0c9;
+  --text-faint: #64748c;
+  --border: rgba(120, 170, 230, 0.16);
+  --border-strong: rgba(120, 190, 255, 0.36);
+  --line-soft: rgba(130, 180, 240, 0.1);
+  --track: rgba(130, 180, 240, 0.2);
+  --track-strong: rgba(130, 190, 250, 0.35);
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 6px 20px -8px rgba(20, 80, 160, 0.45);
+  --shadow-lg: 0 24px 60px -20px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(120, 170, 230, 0.08);
+  --radius: 16px;
+  --radius-lg: 20px;
+}
+
+/* 浅色主题下仍坚持深空玻璃主视觉（参考页就是深色仪表盘），
+   只把文字调亮一档保证可读性；不覆盖 --bg-base 等底色变量，
+   避免深空底被 theme.js 的浅色主题重新染白。 */
+:root[data-deepspace-rail][data-scheme="light"] {
+  --text: #f2f7ff;
+  --text-dim: #b9c9de;
+  --text-faint: #8296af;
+}
+
+/* theme.js 用 html.style.setProperty 写内联变量，优先级高于样式表。
+   这里用 !important 定向压住它写的 5 个 token，保证深空配色不被冲掉；
+   用户设置里的强调色/透明度在深空皮肤下暂由皮肤接管（删皮肤即可恢复）。 */
+/* 文字整体提亮一档，避免深底上发灰 */
+:root[data-deepspace-rail] {
+  --text: #e8f2ff !important;
+  --text-dim: #a9bdd6 !important;
+  --text-faint: #7388a3 !important;
+}
+
+:root[data-deepspace-rail] {
+  --accent: #4da3ff !important;
+  --accent-rgb: 77, 163, 255 !important;
+  --accent-deep: #3a83f5 !important;
+  --accent-contrast: #06121f !important;
+  --panel-alpha: 0.8 !important;
+  --panel-alpha-2: 0.72 !important;
+  --panel-alpha-elevated: 0.92 !important;
+}
+
+/* ---------- 桌面背景：深空 + HUD 网格 + 双光晕 ---------- */
+:root[data-deepspace-rail] #desktop-backdrop {
+  background:
+    radial-gradient(1100px 620px at 12% -8%, rgba(var(--ds-blue-rgb), 0.14), transparent 60%),
+    radial-gradient(900px 700px at 92% 108%, rgba(var(--ds-violet-rgb), 0.13), transparent 62%),
+    linear-gradient(160deg, #070c16 0%, #05080f 55%, #080d19 100%);
+}
+:root[data-deepspace-rail] #desktop-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(120, 180, 240, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 180, 240, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 85%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 85%);
+  pointer-events: none;
+}
+:root[data-deepspace-rail][data-scheme="light"] #desktop-backdrop {
+  background:
+    radial-gradient(1100px 620px at 12% -8%, rgba(var(--ds-blue-rgb), 0.16), transparent 60%),
+    radial-gradient(900px 700px at 92% 108%, rgba(var(--ds-violet-rgb), 0.15), transparent 62%),
+    linear-gradient(160deg, #0b1220 0%, #070b14 55%, #0d1424 100%);
+}
+:root[data-deepspace-rail] body::after { background: transparent !important; }
+
+/* ---------- App 布局：左侧栏 + 主区 ---------- */
+:root[data-deepspace-rail] #app {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0;
+}
+:root[data-deepspace-rail] #main {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+}
+:root[data-deepspace-rail] .taskbar {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+/* ---------- 侧栏 ---------- */
+.ds-rail {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 10px 12px;
+  background: linear-gradient(180deg, rgba(14, 23, 39, 0.92), rgba(8, 13, 24, 0.88));
+  border-right: 1px solid var(--border);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 6px 0 30px -18px rgba(0, 0, 0, 0.8);
+  z-index: 4;
+}
+[data-scheme="light"] .ds-rail {
+  background: linear-gradient(180deg, rgba(14, 23, 39, 0.94), rgba(8, 13, 24, 0.9));
+  box-shadow: 6px 0 30px -20px rgba(0, 0, 0, 0.6);
+}
+.ds-rail__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 18px;
+}
+.ds-rail__logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(var(--ds-blue-rgb), 0.95), rgba(var(--ds-violet-rgb), 0.9));
+  box-shadow: 0 0 22px -6px rgba(var(--ds-blue-rgb), 0.8);
+}
+.ds-rail__logo i {
+  position: absolute;
+  width: 14px;
+  height: 2px;
+  background: #fff;
+  border-radius: 2px;
+  opacity: 0.95;
+}
+.ds-rail__logo i:nth-child(1) { transform: translateY(-4px) rotate(45deg); }
+.ds-rail__logo i:nth-child(2) { width: 16px; }
+.ds-rail__logo i:nth-child(3) { transform: translateY(4px) rotate(-45deg); }
+.ds-rail__brand-txt { display: flex; flex-direction: column; min-width: 0; }
+.ds-rail__brand-txt b { font-size: 14px; letter-spacing: 0.04em; color: var(--text); }
+.ds-rail__brand-txt small { font-size: 8px; letter-spacing: 0.22em; color: var(--ds-blue); margin-top: 2px; }
+.ds-rail__section { margin-bottom: 14px; min-height: 0; }
+.ds-rail__cap {
+  padding: 0 10px 7px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--text-faint);
+}
+.ds-rail__foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 8px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 10px;
+  color: var(--text-faint);
+  line-height: 1.4;
+}
+.ds-rail__pulse {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ds-cyan);
+  box-shadow: 0 0 10px var(--ds-cyan);
+  animation: dsPulse 2s ease-in-out infinite;
+}
+@keyframes dsPulse { 50% { opacity: 0.35; } }
+
+/* 侧栏里的桌面切换 / 模块标签：竖排铺满 */
+.ds-rail .space-switch,
+.ds-rail .module-tabs {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  backdrop-filter: none;
+}
+.ds-rail .space-btn,
+.ds-rail .mtab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+.ds-rail .space-btn:hover,
+.ds-rail .mtab:hover { background: rgba(var(--ds-blue-rgb), 0.1); color: var(--text); }
+.ds-rail .space-btn.active,
+.ds-rail .mtab.active {
+  color: #eaf4ff;
+  font-weight: 600;
+  background: linear-gradient(100deg, rgba(var(--ds-blue-rgb), 0.3), rgba(var(--ds-violet-rgb), 0.18));
+  border-color: rgba(var(--ds-blue-rgb), 0.45);
+  box-shadow: inset 2px 0 0 var(--ds-blue), 0 0 18px -8px rgba(var(--ds-blue-rgb), 0.9);
+}
+[data-scheme="light"] .ds-rail .space-btn.active,
+[data-scheme="light"] .ds-rail .mtab.active { color: #eaf4ff; }
+.ds-rail .space-btn .sp-ico,
+.ds-rail .mtab .sp-ico {
+  font-size: 13px;
+  width: 16px;
+  text-align: center;
+  color: var(--ds-blue);
+}
+
+/* ---------- 顶栏：仪表盘表头 ---------- */
+:root[data-deepspace-rail] .main-clock {
+  position: relative;
+  height: 92px;
+  margin: 10px 12px 0;
+  padding: 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: linear-gradient(100deg, rgba(var(--ds-blue-rgb), 0.1), rgba(255, 255, 255, 0.035) 40%, rgba(var(--ds-violet-rgb), 0.08));
+  box-shadow: var(--shadow-xs), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+:root[data-deepspace-rail] .main-clock::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--ds-blue-rgb), 0.75), rgba(var(--ds-violet-rgb), 0.6), transparent);
+}
+:root[data-deepspace-rail] .mc-time { text-shadow: 0 0 26px rgba(var(--ds-blue-rgb), 0.35); }
+
+/* ---------- 卡片：玻璃 + 顶部高光 ---------- */
+:root[data-deepspace-rail] .widget {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 55%), rgba(var(--panel-tint), var(--panel-alpha));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+:root[data-deepspace-rail] .widget::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--ds-blue-rgb), 0.5), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+:root[data-deepspace-rail] .widget:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 10px 34px -14px rgba(var(--ds-blue-rgb), 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+[data-scheme="light"] .widget {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 55%), rgba(13, 20, 34, 0.78);
+}
+
+/* ---------- 模块页 / 任务栏 ---------- */
+:root[data-deepspace-rail] .module-page {
+  margin: 10px 12px 0;
+  border-radius: 18px;
+  border-color: var(--border-strong);
+  background: rgba(var(--panel-tint), calc(var(--panel-alpha) + 0.12));
+}
+:root[data-deepspace-rail] .module-page::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--ds-blue), var(--ds-violet), var(--ds-cyan));
+  opacity: 0.8;
+}
+:root[data-deepspace-rail] .taskbar {
+  height: 54px;
+  padding: 0 18px;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(14, 22, 38, 0.94), rgba(8, 13, 24, 0.96));
+}
+[data-scheme="light"] .taskbar { background: linear-gradient(180deg, rgba(14, 22, 38, 0.94), rgba(8, 13, 24, 0.96)); }
+:root[data-deepspace-rail] .taskbar-metric { border-radius: 10px; }
+
+/* ---------- 右下 HUD 状态板（纯装饰，浮在网格空白处） ---------- */
+.ds-hud {
+  position: absolute;
+  right: 22px;
+  bottom: 64px;
+  width: 236px;
+  padding: 14px 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: linear-gradient(150deg, rgba(20, 34, 56, 0.82), rgba(10, 17, 30, 0.86));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 18px 44px -22px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+  z-index: 2;
+}
+.ds-hud::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ds-blue), var(--ds-violet), transparent);
+}
+.ds-hud__head { display: flex; justify-content: space-between; align-items: baseline; }
+.ds-hud__head span { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--text); }
+.ds-hud__head small { font-size: 9px; letter-spacing: 0.16em; color: var(--ds-cyan); }
+.ds-hud__rows { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+.ds-hud__row { display: grid; grid-template-columns: 58px 34px 1fr; align-items: center; gap: 7px; font-size: 10px; color: var(--text-dim); }
+.ds-hud__row b { font-size: 10px; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.ds-hud__row i { display: block; height: 4px; border-radius: 999px; background: rgba(120, 170, 230, 0.14); overflow: hidden; }
+.ds-hud__row em { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ds-blue), var(--ds-violet)); transition: width 0.5s ease; }
+.ds-hud__ring { position: relative; width: 84px; height: 84px; margin: 12px auto 0; }
+.ds-hud__ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ds-hud__ring circle { fill: none; stroke-width: 7; }
+.ds-hud__ring-bg { stroke: rgba(120, 170, 230, 0.14); }
+.ds-hud__ring-fg { stroke: var(--ds-blue); stroke-linecap: round; stroke-dasharray: 251.3; stroke-dashoffset: 251.3; transition: stroke-dashoffset 0.6s ease; filter: drop-shadow(0 0 5px rgba(var(--ds-blue-rgb), 0.8)); }
+.ds-hud__ring > span { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ds-hud__ring b { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
+.ds-hud__ring small { font-size: 9px; color: var(--text-faint); margin-top: 1px; }
+
+/* HUD 只在桌面主区（网格可见）时显示；模块页打开时隐藏，避免压住内容 */
+:root[data-deepspace-rail] #module-page:not([hidden]) ~ .ds-hud,
+:root[data-deepspace-rail] #widget-grid[hidden] ~ .ds-hud { display: none; }
+
+/* ---------- 减少动效偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ds-rail__pulse { animation: none; }
+}
+
+/* ---------- 窄屏：侧栏收窄为图标条 ---------- */
+@media (max-width: 1180px) {
+  :root[data-deepspace-rail] #app { grid-template-columns: 62px minmax(0, 1fr); }
+  .ds-rail { padding: 12px 6px; }
+  .ds-rail__brand { padding: 2px 0 14px; justify-content: center; }
+  .ds-rail__brand-txt, .ds-rail__cap, .ds-rail__foot span:last-child { display: none; }
+  .ds-rail__foot { justify-content: center; padding: 8px 0 0; }
+  .ds-rail .space-btn, .ds-rail .mtab { justify-content: center; padding: 0; min-height: 38px; }
+  .ds-rail .space-btn .sp-ico, .ds-rail .mtab .sp-ico { width: auto; font-size: 14px; }
+  .ds-rail .space-btn > span:not(.sp-ico), .ds-rail .mtab > span:not(.sp-ico) { display: none; }
+}
